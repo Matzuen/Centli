@@ -29,12 +29,17 @@ class _TolerantGoldenComparator extends LocalFileComparator {
 }
 
 
-Future<void> loadGoldenFont() async {
+/// Returns false when the vendored CJK font is absent (not tracked in git).
+Future<bool> loadGoldenFont() async {
   final file = File('test/golden/fonts/NotoSansSC.ttf');
+  if (!file.existsSync()) {
+    return false;
+  }
   final bytes = await file.readAsBytes();
   final loader = FontLoader('NotoSansSC')
     ..addFont(Future.value(ByteData.view(bytes.buffer)));
   await loader.load();
+  return true;
 }
 
 Future<void> loadIconFont() async {
@@ -60,8 +65,14 @@ Future<void> loadIconFont() async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  var goldenFontReady = false;
+
   setUpAll(() async {
-    await loadGoldenFont();
+    goldenFontReady = await loadGoldenFont();
+    if (!goldenFontReady) {
+      // Font is gitignored (~17MB); see test/golden/fonts/README.md
+      return;
+    }
     await loadIconFont();
     goldenFileComparator = _TolerantGoldenComparator(
       Uri.parse('test/golden/bookkeeping_panel_golden_test.dart'),
@@ -128,6 +139,7 @@ void main() {
   }
 
   testWidgets('bookkeeping panel golden light', (tester) async {
+      if (!goldenFontReady) return;
     final db = await openDb();
     addTearDown(db.close);
     await pumpSheet(tester, db: db, theme: CentliTheme.light());
@@ -142,6 +154,7 @@ void main() {
   }, tags: ['golden']);
 
   testWidgets('bookkeeping panel golden dark', (tester) async {
+      if (!goldenFontReady) return;
     final db = await openDb();
     addTearDown(db.close);
     await pumpSheet(tester, db: db, theme: CentliTheme.dark());

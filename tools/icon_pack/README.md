@@ -1,5 +1,7 @@
 # tools/icon_pack — 图标库补齐管线
 
+
+> **Note:** ssets/_icon_packs/*.icons.json are **not** Flutter app assets and are **gitignored** (~21MB). Keep a local copy for sync_icons.py / udit_icons.py; they never ship in the APK.
 把仓库里**已经 vendored** 的图标包（`assets/_icon_packs/*.icons.json`）导入到
 `assets/icons/<family>/` 与 `lib/core/icons/centli_icon_catalog.dart`。
 

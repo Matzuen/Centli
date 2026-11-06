@@ -105,3 +105,9 @@ android/.kotlin/
 
 # Local export dumps (user data; never commit)
 tools/exports/
+
+# Vendored icon glyph JSON for tools/icon_pack only (NOT Flutter assets; keep local for sync_icons).
+assets/_icon_packs/*.icons.json
+
+# Golden CJK font (~17MB); download per test/golden/fonts/README.md
+test/golden/fonts/*.ttf
