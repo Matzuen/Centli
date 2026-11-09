@@ -346,9 +346,14 @@ class _PaymentOverlayDesktopDialogState
         const SizedBox(height: 2),
         Row(
           children: [
-            const SizedBox(
-              width: 28,
-              child: Text('分类', style: TextStyle(color: _muted, fontSize: 11.5)),
+            const Padding(
+              padding: EdgeInsets.only(right: 6),
+              child: Text(
+                '分类',
+                softWrap: false,
+                maxLines: 1,
+                style: TextStyle(color: _muted, fontSize: 11.5),
+              ),
             ),
             Expanded(
               child: SingleChildScrollView(
