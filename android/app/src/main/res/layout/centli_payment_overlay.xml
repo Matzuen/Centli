@@ -104,7 +104,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
-                android:layout_marginBottom="10dp"
+                android:layout_marginBottom="2dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
@@ -147,6 +147,22 @@
                     android:textStyle="bold"
                     android:visibility="gone" />
             </LinearLayout>
+
+            <!-- 备注：金额正下方，可编辑；入账写入 note -->
+            <EditText
+                android:id="@+id/et_note"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="10dp"
+                android:background="@null"
+                android:hint="备注"
+                android:imeOptions="actionDone"
+                android:importantForAutofill="no"
+                android:inputType="text"
+                android:maxLines="2"
+                android:textColor="#FF666666"
+                android:textColorHint="#FFBBBBBB"
+                android:textSize="13sp" />
 
             <!-- 分类 chips + 更多（卡内展开） -->
             <LinearLayout
@@ -424,17 +440,7 @@
                     android:textColor="#FF6C6558"
                     android:textSize="12sp" />
             </LinearLayout>
-
-            <!-- 备注隐藏：商户即主文案；仍保留 ID 供入账写入 -->
-            <EditText
-                android:id="@+id/et_note"
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:importantForAutofill="no"
-                android:inputType="text"
-                android:visibility="gone" />
-
-            <TextView
+<TextView
                 android:id="@+id/tv_pref_hint"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

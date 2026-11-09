@@ -941,7 +941,13 @@ object PaymentOverlayManager {
         }
 
         val noteEt = view.findViewById<EditText>(R.id.et_note)
+        noteEt.visibility = View.VISIBLE
+        noteEt.isEnabled = true
+        noteEt.isFocusable = true
+        noteEt.isFocusableInTouchMode = true
+        noteEt.hint = "备注"
         noteEt.setText(m)
+        noteEt.setSelection(noteEt.text?.length ?: 0)
 
         val confirmBtn = view.findViewById<Button>(R.id.btn_confirm)
         confirmBtn.isEnabled = false

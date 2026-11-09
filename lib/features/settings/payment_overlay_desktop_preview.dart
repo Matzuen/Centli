@@ -50,6 +50,7 @@ class _PaymentOverlayDesktopDialogState
   static const _demoAccounts = ['招商银行信用卡', '微信零钱', '支付宝余额', '农业银行'];
 
   late final TextEditingController _amountCtrl;
+  late final TextEditingController _noteCtrl;
   String _category = '餐饮';
   String _account = '招商银行信用卡';
   String? _toAccount;
@@ -84,11 +85,13 @@ class _PaymentOverlayDesktopDialogState
   void initState() {
     super.initState();
     _amountCtrl = TextEditingController(text: '18.00');
+    _noteCtrl = TextEditingController(text: '瑞幸咖啡');
   }
 
   @override
   void dispose() {
     _amountCtrl.dispose();
+    _noteCtrl.dispose();
     super.dispose();
   }
 
@@ -328,7 +331,19 @@ class _PaymentOverlayDesktopDialogState
               ),
             ],
           ),
-        const SizedBox(height: 10),
+        TextField(
+          controller: _noteCtrl,
+          style: const TextStyle(color: _muted, fontSize: 13, height: 1.25),
+          maxLines: 2,
+          decoration: const InputDecoration(
+            isDense: true,
+            hintText: '备注',
+            hintStyle: TextStyle(color: Color(0xFFBBBBBB), fontSize: 13),
+            border: InputBorder.none,
+            contentPadding: EdgeInsets.only(top: 2, bottom: 8),
+          ),
+        ),
+        const SizedBox(height: 2),
         Row(
           children: [
             const SizedBox(
