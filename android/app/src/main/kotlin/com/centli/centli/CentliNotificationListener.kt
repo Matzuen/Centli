@@ -131,15 +131,25 @@ class CentliNotificationListener : NotificationListenerService() {
     }
 
     private fun handlePosted(sbn: StatusBarNotification, fromCatchUp: Boolean) {
+        handlePostedInner(sbn, fromCatchUp = fromCatchUp, seenKeys = HashSet())
+    }
+
+    /**
+     * 抽全 extras（含 MessagingStyle / 分组子项），避免荣耀折叠通知只剩摘要、
+     * 或金额只在 bigText / messages 里时漏抓。
+     */
+    private fun handlePostedInner(
+        sbn: StatusBarNotification,
+        fromCatchUp: Boolean,
+        seenKeys: MutableSet<String>,
+    ) {
+        val key = sbn.key
+        if (key != null && !seenKeys.add(key)) return
+
         val pkg = sbn.packageName ?: return
-        // 对齐 LiteNote / AutoBookKeeping：尽量抽全通知字段，避免金额只在
-        // bigText / textLines / ticker 里时漏抓。
         val notification = sbn.notification
         val extras = notification?.extras
-        val title = listOfNotNull(
-            extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
-            extras?.getCharSequence(Notification.EXTRA_TITLE_BIG)?.toString(),
-        ).firstOrNull { it.isNotBlank() } ?: ""
+        val title = extractNotificationTitle(notification, extras)
 
         if (!isAutoCaptureEnabled(this)) {
             if (!fromCatchUp) recordDrop(this, pkg, title, "disabled")
@@ -150,58 +160,123 @@ class CentliNotificationListener : NotificationListenerService() {
             return
         }
 
-        if (extras == null) return
-        val lineParts = ArrayList<String>()
-        val textLines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
-        if (textLines != null) {
-            for (line in textLines) {
-                val s = line?.toString()?.trim().orEmpty()
-                if (s.isNotEmpty()) lineParts.add(s)
-            }
-        }
-        val textParts = listOfNotNull(
-            extras.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
-            extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString(),
-            extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString(),
-            extras.getCharSequence(Notification.EXTRA_SUMMARY_TEXT)?.toString(),
-            extras.getCharSequence(Notification.EXTRA_INFO_TEXT)?.toString(),
-            notification?.tickerText?.toString(),
-        ).filter { it.isNotBlank() } + lineParts
-        val text = textParts.distinct().joinToString("\n")
+        val text = extractNotificationText(notification, extras)
+        val isGroupSummary = ((notification?.flags ?: 0) and Notification.FLAG_GROUP_SUMMARY) != 0
+        val groupKey = sbn.groupKey?.takeIf { it.isNotBlank() }
 
         if (title.isBlank() && text.isBlank()) {
-            if (!fromCatchUp) recordDrop(this, pkg, title, "blank")
-            return
-        }
-
-        // 对齐 AutoBookKeeping：短时内容去重，避免同一支付刷多次 posted。
-        // 补漏路径也走同一套，防止重连重复入库。
-        if (isRecentContentDuplicate(pkg, title, text)) {
+            // 分组摘要本身常无正文：继续扫同组子通知，不直接记 blank。
+            if (!isGroupSummary) {
+                if (!fromCatchUp) recordDrop(this, pkg, title, "blank")
+            }
+        } else if (isRecentContentDuplicate(pkg, title, text)) {
             if (!fromCatchUp) recordDrop(this, pkg, title, "dup_content")
-            return
+        } else {
+            val whenMs = notification?.`when`?.takeIf { it > 0 }
+                ?: sbn.postTime.takeIf { it > 0 }
+                ?: System.currentTimeMillis()
+            val channelId = notification?.channelId
+            val payload = hashMapOf<String, Any?>(
+                "pkg" to pkg,
+                "title" to title,
+                "text" to text,
+                "when" to whenMs,
+                "key" to key,
+                "channelId" to channelId,
+                "catchUp" to fromCatchUp,
+                "groupKey" to groupKey,
+                "groupSummary" to isGroupSummary,
+            )
+            // Do NOT call ensureAlive/ensureRebind here — thrashing requestRebind
+            // on every post can make OEMs drop the binding.
+            MainActivity.emitNotificationCapture(this, payload)
         }
 
-        val whenMs = notification?.`when`?.takeIf { it > 0 }
-            ?: sbn.postTime.takeIf { it > 0 }
-            ?: System.currentTimeMillis()
-        val channelId = notification?.channelId
-
-        val payload = hashMapOf<String, Any?>(
-            "pkg" to pkg,
-            "title" to title,
-            "text" to text,
-            "when" to whenMs,
-            "key" to sbn.key,
-            "channelId" to channelId,
-            "catchUp" to fromCatchUp,
-        )
-
-        // Do NOT call ensureAlive/ensureRebind here — thrashing requestRebind
-        // on every post can make OEMs drop the binding.
-        MainActivity.emitNotificationCapture(this, payload)
+        // 荣耀/MagicOS 折叠通知：摘要先到或仅摘要有回调；补扫同组子项。
+        if (groupKey != null) {
+            expandGroupedSiblings(pkg, groupKey, fromCatchUp, seenKeys)
+        }
     }
 
-    override fun onNotificationRemoved(sbn: StatusBarNotification?) {
+    private fun extractNotificationTitle(
+        notification: Notification?,
+        extras: android.os.Bundle?,
+    ): String {
+        if (extras == null) {
+            return notification?.tickerText?.toString()?.trim().orEmpty()
+        }
+        return listOfNotNull(
+            extras.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
+            extras.getCharSequence(Notification.EXTRA_TITLE_BIG)?.toString(),
+            extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString(),
+        ).firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+    }
+
+    private fun extractNotificationText(
+        notification: Notification?,
+        extras: android.os.Bundle?,
+    ): String {
+        if (extras == null) {
+            return notification?.tickerText?.toString()?.trim().orEmpty()
+        }
+        val parts = ArrayList<String>()
+        fun add(raw: String?) {
+            val s = raw?.trim().orEmpty()
+            if (s.isNotEmpty()) parts.add(s)
+        }
+        add(extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
+        add(extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString())
+        add(extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString())
+        add(extras.getCharSequence(Notification.EXTRA_SUMMARY_TEXT)?.toString())
+        add(extras.getCharSequence(Notification.EXTRA_INFO_TEXT)?.toString())
+        add(notification?.tickerText?.toString())
+        val textLines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
+        if (textLines != null) {
+            for (line in textLines) add(line?.toString())
+        }
+        // MessagingStyle：荣耀/部分银行把动账写在 messages 里。
+        val messages = extras.getParcelableArray(Notification.EXTRA_MESSAGES)
+        if (messages != null) {
+            for (item in messages) {
+                val bundle = item as? android.os.Bundle ?: continue
+                add(bundle.getCharSequence("text")?.toString())
+                add(bundle.getString("text"))
+            }
+        }
+        val hist = extras.getParcelableArray(Notification.EXTRA_HISTORIC_MESSAGES)
+        if (hist != null) {
+            for (item in hist) {
+                val bundle = item as? android.os.Bundle ?: continue
+                add(bundle.getCharSequence("text")?.toString())
+                add(bundle.getString("text"))
+            }
+        }
+        return parts.distinct().joinToString("\n")
+    }
+
+    private fun expandGroupedSiblings(
+        pkg: String,
+        groupKey: String,
+        fromCatchUp: Boolean,
+        seenKeys: MutableSet<String>,
+    ) {
+        val active = try {
+            activeNotifications ?: return
+        } catch (e: Exception) {
+            Log.w(TAG, "activeNotifications unavailable for group expand", e)
+            return
+        }
+        var n = 0
+        for (child in active) {
+            if (child.packageName != pkg) continue
+            if (child.groupKey != groupKey) continue
+            val childKey = child.key
+            if (childKey != null && childKey in seenKeys) continue
+            handlePostedInner(child, fromCatchUp = true, seenKeys = seenKeys)
+            n++
+        }
+        if (n > 0) Log.i(TAG, "group expand processed $n sibling(s) key=$groupKey")
+    }    override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         // no-op
     }
 
@@ -240,6 +315,8 @@ class CentliNotificationListener : NotificationListenerService() {
         val WATCHED_PACKAGES = setOf(
             "com.eg.android.AlipayGphone",
             "com.tencent.mm",
+            // 中行锁屏动账在荣耀上常见；内置监听避免用户未写规则就漏抓。
+            "com.chinamworld.bocmbci",
         )
 
         private const val KEY_WATCHED = "watched_packages"
