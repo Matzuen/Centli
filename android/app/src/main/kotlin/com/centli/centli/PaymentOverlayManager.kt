@@ -123,6 +123,8 @@ object PaymentOverlayManager {
         val sourcePkg: String,
         val merchant: String?,
         val direction: String?,
+        val rawTitle: String? = null,
+        val rawText: String? = null,
     )
 
     private val unlockReceiver = object : BroadcastReceiver() {
@@ -500,6 +502,8 @@ object PaymentOverlayManager {
             sourcePkg = sourcePkg,
             merchant = merchant,
             direction = direction,
+            rawTitle = rawTitle,
+            rawText = rawText,
         )
 
         mainHandler.post {
@@ -543,6 +547,9 @@ object PaymentOverlayManager {
                     sourceLabel = sourceLabel,
                     merchant = merchant,
                     categoryKind = dir,
+                    sourcePkg = sourcePkg,
+                    rawTitle = rawTitle,
+                    rawText = rawText,
                 )
             ) {
                 activeShow = payload
@@ -556,6 +563,8 @@ object PaymentOverlayManager {
                     sourcePkg = sourcePkg,
                     merchant = merchant,
                     direction = direction,
+                    rawTitle = rawTitle,
+                    rawText = rawText,
                 )
             ) {
                 activeShow = payload
@@ -661,6 +670,8 @@ object PaymentOverlayManager {
                 sourcePkg = pending.sourcePkg,
                 merchant = pending.merchant,
                 direction = pending.direction,
+                rawTitle = pending.rawTitle,
+                rawText = pending.rawText,
             )
         }
         deferredShowRunnable = r
@@ -700,6 +711,9 @@ object PaymentOverlayManager {
         sourceLabel: String,
         merchant: String?,
         categoryKind: String,
+        sourcePkg: String,
+        rawTitle: String? = null,
+        rawText: String? = null,
     ): Boolean {
         return try {
             windowManager = app.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -714,6 +728,9 @@ object PaymentOverlayManager {
                 sourceLabel = sourceLabel,
                 merchant = merchant,
                 categoryKind = dirOrOut(categoryKind),
+                sourcePkg = sourcePkg,
+                rawTitle = rawTitle,
+                rawText = rawText,
             )
             // 弹新窗前再清一遍，防止名单里还有息屏残留。
             purgeAllTrackedWmViews(app, reason = "before_add")
@@ -745,6 +762,8 @@ object PaymentOverlayManager {
         sourcePkg: String,
         merchant: String?,
         direction: String?,
+        rawTitle: String? = null,
+        rawText: String? = null,
     ): Boolean {
         return try {
             PaymentOverlayActivity.start(
@@ -755,6 +774,8 @@ object PaymentOverlayManager {
                 sourcePkg = sourcePkg,
                 merchant = merchant,
                 direction = direction,
+                rawTitle = rawTitle,
+                rawText = rawText,
             )
             Log.i(TAG, "overlay Activity started pending=$pendingId")
             true
@@ -774,6 +795,8 @@ object PaymentOverlayManager {
         sourcePkg: String,
         merchant: String?,
         direction: String?,
+        rawTitle: String? = null,
+        rawText: String? = null,
     ) {
         hostActivity = WeakReference(activity)
         overlayView = null
@@ -795,6 +818,8 @@ object PaymentOverlayManager {
             sourcePkg = sourcePkg,
             merchant = merchant,
             direction = direction,
+            rawTitle = rawTitle,
+            rawText = rawText,
         )
         bindView(
             activity,
@@ -805,6 +830,9 @@ object PaymentOverlayManager {
             sourceLabel = sourceLabel,
             merchant = merchant,
             categoryKind = dir,
+            sourcePkg = sourcePkg,
+            rawTitle = rawTitle,
+            rawText = rawText,
         )
         scheduleAutoDismiss()
     }
@@ -894,6 +922,9 @@ object PaymentOverlayManager {
         sourceLabel: String,
         merchant: String?,
         categoryKind: String,
+        sourcePkg: String = "",
+        rawTitle: String? = null,
+        rawText: String? = null,
     ) {
         selectedCategoryId = null
         selectedCategoryName = null

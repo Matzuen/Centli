@@ -57,6 +57,8 @@ class PaymentOverlayActivity : Activity() {
             sourcePkg = intent.getStringExtra(EXTRA_SOURCE_PKG).orEmpty(),
             merchant = intent.getStringExtra(EXTRA_MERCHANT),
             direction = intent.getStringExtra(EXTRA_DIRECTION),
+            rawTitle = intent.getStringExtra(EXTRA_RAW_TITLE),
+            rawText = intent.getStringExtra(EXTRA_RAW_TEXT),
         )
     }
 
@@ -80,6 +82,8 @@ class PaymentOverlayActivity : Activity() {
         const val EXTRA_SOURCE_PKG = "source_pkg"
         const val EXTRA_MERCHANT = "merchant"
         const val EXTRA_DIRECTION = "direction"
+        const val EXTRA_RAW_TITLE = "raw_title"
+        const val EXTRA_RAW_TEXT = "raw_text"
 
         fun launchIntent(
             context: Context,
@@ -89,6 +93,8 @@ class PaymentOverlayActivity : Activity() {
             sourcePkg: String,
             merchant: String?,
             direction: String?,
+            rawTitle: String? = null,
+            rawText: String? = null,
         ): Intent =
             Intent(context, PaymentOverlayActivity::class.java).apply {
                 addFlags(
@@ -105,6 +111,8 @@ class PaymentOverlayActivity : Activity() {
                 putExtra(EXTRA_SOURCE_PKG, sourcePkg)
                 putExtra(EXTRA_MERCHANT, merchant)
                 putExtra(EXTRA_DIRECTION, direction)
+                putExtra(EXTRA_RAW_TITLE, rawTitle)
+                putExtra(EXTRA_RAW_TEXT, rawText)
             }
 
         fun start(
@@ -115,6 +123,8 @@ class PaymentOverlayActivity : Activity() {
             sourcePkg: String,
             merchant: String?,
             direction: String?,
+            rawTitle: String? = null,
+            rawText: String? = null,
         ) {
             context.startActivity(
                 launchIntent(
@@ -125,6 +135,8 @@ class PaymentOverlayActivity : Activity() {
                     sourcePkg = sourcePkg,
                     merchant = merchant,
                     direction = direction,
+                    rawTitle = rawTitle,
+                    rawText = rawText,
                 ),
             )
         }
