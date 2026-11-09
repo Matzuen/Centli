@@ -94,6 +94,9 @@ object PaymentOverlayManager {
     private var selectedLedgerName: String = ""
     private var allLedgers: List<Pair<String, String>> = emptyList()
     private var overlaySourceLabel: String = ""
+    private var overlaySourcePkg: String = ""
+    private var overlayRawTitle: String = ""
+    private var overlayRawText: String = ""
     private var overlayMerchant: String = ""
     private var amountMasked: Boolean = false
     /** 确认卡顶部 3 个候选分类（id, name）。 */
@@ -392,7 +395,8 @@ object PaymentOverlayManager {
             try {
                 db.rawQuery(
                     """
-                    SELECT amount_minor, currency, source_pkg, note, direction
+                    SELECT amount_minor, currency, source_pkg, note, direction,
+                           raw_title, raw_text
                     FROM pending_captures WHERE id=? AND status='pending' LIMIT 1
                     """.trimIndent(),
                     arrayOf(pendingId),
@@ -403,6 +407,8 @@ object PaymentOverlayManager {
                     val pkg = c.getString(2) ?: ""
                     val merchant = c.getString(3)
                     val direction = c.getString(4)
+                    val rawTitle = c.getString(5).orEmpty()
+                    val rawText = c.getString(6).orEmpty()
                     showPending(
                         context,
                         pendingId = pendingId,
@@ -411,6 +417,8 @@ object PaymentOverlayManager {
                         sourcePkg = pkg,
                         merchant = merchant,
                         direction = direction,
+                        rawTitle = rawTitle,
+                        rawText = rawText,
                     )
                 }
             } catch (e: Exception) {
@@ -451,6 +459,8 @@ object PaymentOverlayManager {
         merchant: String?,
         direction: String?,
         forceOverlay: Boolean = false,
+        rawTitle: String? = null,
+        rawText: String? = null,
     ) {
         if (!forceOverlay && !isEnabled(context)) {
             Log.i(TAG, "overlay disabled by user; skip")
@@ -908,6 +918,12 @@ object PaymentOverlayManager {
         toAccountViews.clear()
         amountMasked = false
         overlaySourceLabel = sourceLabel
+        overlaySourcePkg = sourcePkg
+        overlayRawTitle = rawTitle?.trim().orEmpty().ifBlank {
+            merchant?.trim().orEmpty()
+        }
+        overlayRawText = rawText?.trim().orEmpty()
+
         OverlayCascadePopup.dismiss()
 
         val m = merchant?.trim().orEmpty()
@@ -1136,6 +1152,22 @@ object PaymentOverlayManager {
                         } else {
                             accName
                         }
+                        MainActivity.emitOverlayAction(
+                            context,
+                            hashMapOf(
+                                "action" to "confirm",
+                                "pendingId" to pendingId,
+                                "pkg" to overlaySourcePkg,
+                                "title" to overlayRawTitle,
+                                "text" to overlayRawText,
+                                "amountMinor" to amountMinor,
+                                "currency" to overlayCurrency,
+                                "categoryName" to catName,
+                                "accountName" to accountLabel,
+                                "note" to note,
+                                "source" to "overlay",
+                            ),
+                        )
                         showSuccess(
                             view,
                             NativeCaptureIngest.fromMinor(overlayCurrency, amountMinor),
@@ -2360,6 +2392,26 @@ object PaymentOverlayManager {
         val db = openDb(context) ?: return
         try {
             val now = System.currentTimeMillis()
+            var pkg = ""
+            var title = ""
+            var body = ""
+            var amountMinor: Int? = null
+            var currency = "CNY"
+            db.rawQuery(
+                """
+                SELECT source_pkg, raw_title, raw_text, amount_minor, currency, note
+                FROM pending_captures WHERE id=? LIMIT 1
+                """.trimIndent(),
+                arrayOf(pendingId),
+            ).use { c ->
+                if (c.moveToFirst()) {
+                    pkg = c.getString(0).orEmpty()
+                    title = c.getString(1).orEmpty().ifBlank { c.getString(5).orEmpty() }
+                    body = c.getString(2).orEmpty()
+                    if (!c.isNull(3)) amountMinor = c.getInt(3)
+                    currency = c.getString(4) ?: "CNY"
+                }
+            }
             db.execSQL(
                 "UPDATE pending_captures SET status=?, updated_at=? WHERE id=? AND status=?",
                 arrayOf<Any?>("ignored", now, pendingId, "pending"),
@@ -2380,6 +2432,19 @@ object PaymentOverlayManager {
             }
             PendingConfirmNotifier.cancel(context, pendingId)
             MainActivity.notifyPendingDbChanged()
+            MainActivity.emitOverlayAction(
+                context,
+                hashMapOf(
+                    "action" to "ignore",
+                    "pendingId" to pendingId,
+                    "pkg" to pkg,
+                    "title" to title,
+                    "text" to body,
+                    "amountMinor" to amountMinor,
+                    "currency" to currency,
+                    "source" to "overlay",
+                ),
+            )
             Toast.makeText(context, "已忽略", Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
             Log.e(TAG, "ignore failed", e)

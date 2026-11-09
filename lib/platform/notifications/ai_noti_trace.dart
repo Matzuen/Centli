@@ -123,6 +123,10 @@ class AiNotiTraceEvent {
         return '本地弱信号 / 未识别 · 已忽略';
       case AiNotiTraceKinds.nativeDrop:
         return '原生规则丢弃 · 已忽略';
+      case AiNotiTraceKinds.overlayConfirm:
+        return '悬浮窗已入账';
+      case AiNotiTraceKinds.overlayIgnore:
+        return '悬浮窗已忽略';
       default:
         return kind;
     }
@@ -152,7 +156,10 @@ class AiNotiTraceEvent {
         return 'AI 未成功 · 回落本地';
       case AiNotiTraceKinds.localDrop:
       case AiNotiTraceKinds.nativeDrop:
+      case AiNotiTraceKinds.overlayIgnore:
         return '已忽略';
+      case AiNotiTraceKinds.overlayConfirm:
+        return '已入账';
       default:
         return '已处理';
     }
@@ -175,6 +182,8 @@ abstract final class AiNotiTraceKinds {
   static const localOverrideAi = 'local_override_ai';
   static const localDrop = 'local_drop';
   static const nativeDrop = 'native_drop';
+  static const overlayConfirm = 'overlay_confirm';
+  static const overlayIgnore = 'overlay_ignore';
 }
 
 /// Human-readable local template recognition for AI 处理.

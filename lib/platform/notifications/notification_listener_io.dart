@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'dropped_notification.dart';
 import 'preview_overlay_outcome.dart';
 import 'notification_parse.dart';
+import 'ai_noti_trace.dart';
 
 export 'dropped_notification.dart';
 export 'preview_overlay_outcome.dart';
@@ -352,6 +353,14 @@ abstract final class NotificationCaptureStub {
       }
       return null;
     }
+    if (call.method == 'overlay_action') {
+      final args = call.arguments;
+      if (args is Map) {
+        final raw = Map<String, dynamic>.from(args);
+        unawaited(_recordOverlayAction(raw));
+      }
+      return null;
+    }
     if (call.method == 'pending_intake') {
       final args = call.arguments;
       if (args is Map) {
@@ -362,6 +371,60 @@ abstract final class NotificationCaptureStub {
     throw MissingPluginException(
       'No handler for method ${call.method} on $channelName',
     );
+  }
+
+  /// Native 悬浮窗 / 通知栏 入账或忽略 → 「最近处理」.
+  static Future<void> _recordOverlayAction(Map<String, dynamic> raw) async {
+    try {
+      final action = raw['action']?.toString() ?? '';
+      final pkg = raw['pkg']?.toString() ?? '';
+      final title = raw['title']?.toString() ?? '';
+      final text = raw['text']?.toString();
+      final currency = raw['currency']?.toString() ?? 'CNY';
+      final amountMinor = (raw['amountMinor'] as num?)?.toInt();
+      final categoryName = raw['categoryName']?.toString();
+      final accountName = raw['accountName']?.toString();
+      final note = raw['note']?.toString();
+      final source = raw['source']?.toString() ?? 'overlay';
+      final kind = switch (action) {
+        'confirm' => AiNotiTraceKinds.overlayConfirm,
+        'ignore' => AiNotiTraceKinds.overlayIgnore,
+        _ => null,
+      };
+      if (kind == null) {
+        debugPrint('overlay_action unknown action=$action');
+        return;
+      }
+      final buf = StringBuffer(
+        source == 'shade' ? '来源: 通知栏操作' : '来源: 悬浮窗',
+      );
+      if (amountMinor != null && amountMinor > 0) {
+        final major = (amountMinor / 100).toStringAsFixed(2);
+        buf.write('\n金额: $major $currency');
+      }
+      if (categoryName != null && categoryName.trim().isNotEmpty) {
+        buf.write('\n分类: ${categoryName.trim()}');
+      }
+      if (accountName != null && accountName.trim().isNotEmpty) {
+        buf.write('\n账户: ${accountName.trim()}');
+      }
+      if (note != null && note.trim().isNotEmpty) {
+        buf.write('\n备注: ${note.trim()}');
+      }
+      await AiNotiTrace.record(
+        pkg: pkg,
+        title: title.isEmpty
+            ? (action == 'confirm' ? '悬浮窗入账' : '悬浮窗忽略')
+            : title,
+        body: text,
+        kind: kind,
+        detail: raw['pendingId']?.toString(),
+        recognition: buf.toString(),
+      );
+      await AiNotiTrace.flush();
+    } catch (e, st) {
+      debugPrint('overlay_action record failed: $e\n$st');
+    }
   }
 
   static void unbind() {

@@ -285,6 +285,8 @@ class CentliNotificationListener : NotificationListenerService() {
         private const val PREFS = "centli_notification_capture"
         private const val KEY_AUTO = "auto_capture_enabled"
         private const val KEY_QUEUE = "pending_queue"
+        private const val KEY_TRACE_QUEUE = "trace_queue"
+        private const val KEY_OVERLAY_ACTION_QUEUE = "overlay_action_queue"
 
         @Volatile
         var connected: Boolean = false
@@ -446,6 +448,103 @@ class CentliNotificationListener : NotificationListenerService() {
                 arr.remove(0)
             }
             p.edit().putString(KEY_QUEUE, arr.toString()).apply()
+        }
+
+        /**
+         * Trace-only queue for Dart 「最近处理」.
+         * Used when native already inserted/dropped but Flutter bridge was not ready,
+         * so [flushCaptureQueueNatively] must not re-ingest these.
+         */
+        fun enqueueTrace(context: Context, payload: Map<String, Any?>) {
+            val p = prefs(context)
+            val arr = try {
+                JSONArray(p.getString(KEY_TRACE_QUEUE, "[]"))
+            } catch (_: Exception) {
+                JSONArray()
+            }
+            arr.put(JSONObject(payload.filterValues { it != null }))
+            while (arr.length() > 50) {
+                arr.remove(0)
+            }
+            p.edit().putString(KEY_TRACE_QUEUE, arr.toString()).apply()
+        }
+
+        fun peekTraceQueue(context: Context): List<Map<String, Any?>> {
+            val p = prefs(context)
+            val raw = p.getString(KEY_TRACE_QUEUE, "[]") ?: "[]"
+            return try {
+                val arr = JSONArray(raw)
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.getJSONObject(i)
+                        val map = HashMap<String, Any?>()
+                        val keys = obj.keys()
+                        while (keys.hasNext()) {
+                            val k = keys.next()
+                            map[k] = obj.opt(k)
+                        }
+                        add(map)
+                    }
+                }
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+
+        fun clearTraceQueue(context: Context) {
+            prefs(context).edit().remove(KEY_TRACE_QUEUE).apply()
+        }
+
+        fun replaceTraceQueue(context: Context, items: List<Map<String, Any?>>) {
+            if (items.isEmpty()) {
+                clearTraceQueue(context)
+                return
+            }
+            val arr = JSONArray()
+            for (payload in items) {
+                arr.put(JSONObject(payload.filterValues { it != null }))
+            }
+            prefs(context).edit().putString(KEY_TRACE_QUEUE, arr.toString()).apply()
+        }
+
+        fun enqueueOverlayAction(context: Context, payload: Map<String, Any?>) {
+            val p = prefs(context)
+            val arr = try {
+                JSONArray(p.getString(KEY_OVERLAY_ACTION_QUEUE, "[]"))
+            } catch (_: Exception) {
+                JSONArray()
+            }
+            arr.put(JSONObject(payload.filterValues { it != null }))
+            while (arr.length() > 50) {
+                arr.remove(0)
+            }
+            p.edit().putString(KEY_OVERLAY_ACTION_QUEUE, arr.toString()).apply()
+        }
+
+        fun peekOverlayActionQueue(context: Context): List<Map<String, Any?>> {
+            val p = prefs(context)
+            val raw = p.getString(KEY_OVERLAY_ACTION_QUEUE, "[]") ?: "[]"
+            return try {
+                val arr = JSONArray(raw)
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.getJSONObject(i)
+                        val map = HashMap<String, Any?>()
+                        val keys = obj.keys()
+                        while (keys.hasNext()) {
+                            val k = keys.next()
+                            map[k] = obj.opt(k)
+                        }
+                        add(map)
+                    }
+                }
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+
+        fun clearOverlayActionQueue(context: Context) {
+            prefs(context).edit().remove(KEY_OVERLAY_ACTION_QUEUE).apply()
         }
 
         fun peekQueue(context: Context): List<Map<String, Any?>> {

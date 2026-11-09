@@ -132,11 +132,26 @@ class PendingActionReceiver : BroadcastReceiver() {
             try {
                 val now = System.currentTimeMillis()
                 var oldDedupe: String? = null
+                var pkg = ""
+                var title = ""
+                var body = ""
+                var amountMinor: Int? = null
+                var currency = "CNY"
                 db.rawQuery(
-                    "SELECT dedupe_key FROM pending_captures WHERE id=? AND status=? LIMIT 1",
+                    """
+                    SELECT dedupe_key, source_pkg, raw_title, raw_text, amount_minor, currency, note
+                    FROM pending_captures WHERE id=? AND status=? LIMIT 1
+                    """.trimIndent(),
                     arrayOf(pendingId, "pending"),
                 ).use { c ->
-                    if (c.moveToFirst()) oldDedupe = c.getString(0)
+                    if (c.moveToFirst()) {
+                        oldDedupe = c.getString(0)
+                        pkg = c.getString(1).orEmpty()
+                        title = c.getString(2).orEmpty().ifBlank { c.getString(6).orEmpty() }
+                        body = c.getString(3).orEmpty()
+                        if (!c.isNull(4)) amountMinor = c.getInt(4)
+                        currency = c.getString(5) ?: "CNY"
+                    }
                 }
                 val updated = db.compileStatement(
                     "UPDATE pending_captures SET status=?, updated_at=? WHERE id=? AND status=?",
@@ -164,6 +179,21 @@ class PendingActionReceiver : BroadcastReceiver() {
                     }
                 }
                 PendingConfirmNotifier.cancel(context, pendingId)
+                if (updated > 0) {
+                    MainActivity.emitOverlayAction(
+                        context,
+                        hashMapOf(
+                            "action" to "ignore",
+                            "pendingId" to pendingId,
+                            "pkg" to pkg,
+                            "title" to title,
+                            "text" to body,
+                            "amountMinor" to amountMinor,
+                            "currency" to currency,
+                            "source" to "shade",
+                        ),
+                    )
+                }
                 Toast.makeText(
                     context,
                     if (updated > 0) "已忽略" else "记录已处理",

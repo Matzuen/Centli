@@ -211,6 +211,8 @@ class MainActivity : FlutterFragmentActivity() {
                 "bridgeReady" -> {
                     dartBridgeReadyGlobal = true
                     flushQueuedCaptures()
+                    flushQueuedTraceCaptures()
+                    flushQueuedOverlayActions()
                     flushQueuedPendingIntake()
                     flushQueuedOpenRoute()
                     // Dart 刚绑上 handler：立刻同步一次监听连接状态。
@@ -477,6 +479,56 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
+    private fun flushQueuedTraceCaptures() {
+        if (!dartBridgeReadyGlobal) return
+        val queued = CentliNotificationListener.peekTraceQueue(this)
+        if (queued.isEmpty()) return
+        val ch = methodChannel ?: return
+        val keep = ArrayList<Map<String, Any?>>()
+        for (payload in queued) {
+            try {
+                ch.invokeMethod("notification_capture", payload)
+            } catch (e: Exception) {
+                Log.w("CentliMain", "flush trace item failed", e)
+                keep.add(payload)
+            }
+        }
+        CentliNotificationListener.replaceTraceQueue(this, keep)
+        Log.i(
+            "CentliMain",
+            "flush trace-only: sent=${queued.size - keep.size} keep=${keep.size}",
+        )
+    }
+
+    private fun flushQueuedOverlayActions() {
+        if (!dartBridgeReadyGlobal) return
+        val queued = CentliNotificationListener.peekOverlayActionQueue(this)
+        if (queued.isEmpty()) return
+        val ch = methodChannel ?: return
+        val keep = ArrayList<Map<String, Any?>>()
+        for (payload in queued) {
+            try {
+                ch.invokeMethod("overlay_action", payload)
+            } catch (e: Exception) {
+                Log.w("CentliMain", "flush overlay_action item failed", e)
+                keep.add(payload)
+            }
+        }
+        if (keep.isEmpty()) {
+            CentliNotificationListener.clearOverlayActionQueue(this)
+        } else {
+            // rewrite keep only
+            CentliNotificationListener.clearOverlayActionQueue(this)
+            for (item in keep) {
+                CentliNotificationListener.enqueueOverlayAction(this, item)
+            }
+        }
+        Log.i(
+            "CentliMain",
+            "flush overlay_action: sent=${queued.size - keep.size} keep=${keep.size}",
+        )
+    }
+
     private fun deliverOpenRoute(intent: Intent?) {
         if (intent == null) return
         val route = intent.getStringExtra(PendingConfirmNotifier.EXTRA_OPEN) ?: return
@@ -738,9 +790,50 @@ class MainActivity : FlutterFragmentActivity() {
                     }
                 }
             } else {
+                // Bridge not ready (Honor / process killed): keep for Dart 「最近处理」.
+                // Do NOT use capture queue — native flush would re-ingest without tracing.
+                val enriched = HashMap(payload)
+                when (outcome) {
+                    NativeCaptureIngest.OUTCOME_INSERTED -> {
+                        enriched["nativeIngested"] = true
+                        CentliNotificationListener.enqueueTrace(context, enriched)
+                    }
+                    NativeCaptureIngest.OUTCOME_SOFT_ALLOW,
+                    NativeCaptureIngest.OUTCOME_QUEUED,
+                    -> {
+                        // Already on capture queue for Dart refine / soft allow.
+                    }
+                    else -> {
+                        enriched["nativeDropped"] = true
+                        enriched["nativeIngested"] = false
+                        enriched["dropReason"] = outcome
+                        CentliNotificationListener.enqueueTrace(context, enriched)
+                    }
+                }
                 Log.d(
                     "CentliMain",
-                    "native-only outcome=$outcome (fg=$appInForeground bridge=$dartBridgeReadyGlobal)",
+                    "queued trace-only outcome=$outcome (fg=$appInForeground bridge=$dartBridgeReadyGlobal)",
+                )
+            }
+        }
+
+        @JvmStatic
+        fun emitOverlayAction(context: android.content.Context, payload: Map<String, Any?>) {
+            val ch = methodChannel
+            if (ch != null && dartBridgeReadyGlobal) {
+                Handler(Looper.getMainLooper()).post {
+                    try {
+                        ch.invokeMethod("overlay_action", payload)
+                    } catch (e: Exception) {
+                        Log.w("CentliMain", "overlay_action emit failed; queue", e)
+                        CentliNotificationListener.enqueueOverlayAction(context, payload)
+                    }
+                }
+            } else {
+                CentliNotificationListener.enqueueOverlayAction(context, payload)
+                Log.d(
+                    "CentliMain",
+                    "overlay_action queued action=${payload["action"]} bridge=$dartBridgeReadyGlobal",
                 )
             }
         }
