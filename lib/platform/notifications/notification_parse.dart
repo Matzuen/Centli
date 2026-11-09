@@ -179,6 +179,7 @@ class NotiTemplate {
 const Map<String, String> kBuiltinTemplateNames = {
   'alipay_zh': '支付宝',
   'wechat_zh': '微信',
+  'boc_zh': '中国银行',
 };
 
 class RawNotification {
@@ -364,7 +365,38 @@ List<NotiTemplate> builtinNotiTemplates() => const [
         direction: 'out',
         matchOn: 'title',
       ),
+      // 中行锁屏常见「您有1条消息 / 借记卡动账提醒」：看正文，勿只靠标题。
+      NotiTemplate(
+        id: 'boc_zh',
+        name: '中国银行',
+        packages: ['com.chinamworld.bocmbci'],
+        mustContainRegex:
+            r'动账|借记卡动账|入账|到账|支出|转账|消费|扣款|交易|收入',
+        excludeTextRegex: r'验证码|登录|营销|还款提醒|账单提醒|动态码|活动',
+        amountRegex: kAmountRegex,
+        direction: 'out',
+        matchOn: 'body',
+        defaultAccountHint: 'bank_boc',
+      ),
     ];
+/// 通用壳标题（折叠摘要 / 锁屏「您有1条消息」），支付词往往只在正文。
+bool isGenericNotificationTitle(String title) {
+  final t = title.trim();
+  if (t.isEmpty) return true;
+  if (t == '支付宝' ||
+      t == '微信' ||
+      t == '微信支付' ||
+      t == '中国银行' ||
+      t == '中行') {
+    return true;
+  }
+  if (t == '消息' || t == '通知' || t == '服务通知') return true;
+  if (t.contains('条消息') || t.contains('条新通知') || t.contains('条通知')) {
+    return true;
+  }
+  return false;
+}
+
 ParseResult parseNotification(
   RawNotification raw, [
   List<NotiTemplate>? templates,
@@ -387,17 +419,27 @@ ParseResult parseNotification(
           !notiRegex(t.titleRegex!).hasMatch(raw.title)) {
         continue;
       }
-      // 门控只看标题（matchOn=title 时正文不参与是否抓取）。
+      // 门控：matchOn=title 默认只看标题；荣耀等 OEM 标题常为壳文案时，
+      // 若正文命中 must 且能解析金额、且未命中 exclude，则放行。
       final keywordText = t.keywordText(raw);
+      final body = raw.fullText;
       if (t.excludeTextRegex != null &&
           notiRegex(t.excludeTextRegex!).hasMatch(keywordText)) {
         continue;
       }
-      if (t.mustContainRegex != null &&
-          !notiRegex(t.mustContainRegex!).hasMatch(keywordText)) {
-        continue;
+      var gated = t.mustContainRegex == null ||
+          notiRegex(t.mustContainRegex!).hasMatch(keywordText);
+      if (!gated &&
+          t.matchesTitleOnly &&
+          isGenericNotificationTitle(raw.title) &&
+          t.mustContainRegex != null &&
+          notiRegex(t.mustContainRegex!).hasMatch(body) &&
+          (t.excludeTextRegex == null ||
+              !notiRegex(t.excludeTextRegex!).hasMatch(body))) {
+        final probe = _extractAmount(body, t.amountRegex, t.defaultCurrency);
+        gated = probe != null;
       }
-      final body = raw.fullText;
+      if (!gated) continue;
 
       final extracted = _extractAmount(body, t.amountRegex, t.defaultCurrency);
       String? merchant;
@@ -412,8 +454,8 @@ ParseResult parseNotification(
         if (m != null) merchant = (m.group(1) ?? '').trim();
       }
 
-      // 内置 / 标题门控规则：命中后再用正文判收支。
-      final direction = t.matchesTitleOnly
+      // 标题门控 / 银行正文规则：优先用正文判收支；其余用模板方向。
+      final direction = (t.matchesTitleOnly || t.id == 'boc_zh')
           ? inferCaptureDirection(title: raw.title, text: raw.text)
           : NotiTemplate.normalizeDirection(t.direction);
 
@@ -508,17 +550,33 @@ ParseExplainResult explainNotificationParse(
     }
     final keywordText = t.keywordText(raw);
     final where = t.matchesTitleOnly ? '标题' : '标题+正文';
+    final body = raw.fullText;
     if (t.excludeTextRegex != null &&
         notiRegex(t.excludeTextRegex!).hasMatch(keywordText)) {
       steps.add('「$label」$where命中排除词 excludeTextRegex');
       continue;
     }
-    if (t.mustContainRegex != null &&
-        !notiRegex(t.mustContainRegex!).hasMatch(keywordText)) {
-      steps.add('「$label」$where未含必须关键词 mustContainRegex（只看标题）');
+    var gated = t.mustContainRegex == null ||
+        notiRegex(t.mustContainRegex!).hasMatch(keywordText);
+    if (!gated &&
+        t.matchesTitleOnly &&
+        isGenericNotificationTitle(raw.title) &&
+        t.mustContainRegex != null &&
+        notiRegex(t.mustContainRegex!).hasMatch(body) &&
+        (t.excludeTextRegex == null ||
+            !notiRegex(t.excludeTextRegex!).hasMatch(body)) &&
+        _extractAmount(body, t.amountRegex, t.defaultCurrency) != null) {
+      gated = true;
+      steps.add('「$label」标题为壳文案，改用正文门控（含金额）');
+    }
+    if (!gated) {
+      steps.add(
+        t.matchesTitleOnly
+            ? '「$label」$where未含必须关键词 mustContainRegex（只看标题）'
+            : '「$label」$where未含必须关键词 mustContainRegex',
+      );
       continue;
     }
-    final body = raw.fullText;
 
     final extracted = _extractAmount(body, t.amountRegex, t.defaultCurrency);
     String? merchant;
@@ -533,7 +591,7 @@ ParseExplainResult explainNotificationParse(
       if (m != null) merchant = (m.group(1) ?? '').trim();
     }
 
-    final direction = t.matchesTitleOnly
+    final direction = (t.matchesTitleOnly || t.id == 'boc_zh')
         ? inferCaptureDirection(title: raw.title, text: raw.text)
         : NotiTemplate.normalizeDirection(t.direction);
     final result = ParseResult(

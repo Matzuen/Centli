@@ -674,7 +674,7 @@ class _AutoCapturePageState extends ConsumerState<AutoCapturePage>
         okHint: _overlayEnabled
             ? '已授权 · 支付后弹出快速记账'
             : '已授权 · 下方开关已关',
-        badHint: '需「显示在其他应用上层」；小米/OPPO/vivo 还要开「后台弹出界面」',
+        badHint: '需「显示在其他应用上层」；小米/OPPO/vivo/荣耀还要开「后台弹出界面」',
         ok: _overlayGranted && _overlayEnabled,
         onFix: _busy
             ? null
@@ -688,7 +688,7 @@ class _AutoCapturePageState extends ConsumerState<AutoCapturePage>
       (
         title: '4. 电池优化',
         okHint: '已忽略，利于后台捕获',
-        badHint: '建议设为「不优化」',
+        badHint: '建议设为「不优化」；荣耀 MagicOS 还需应用启动管理→手动管理→允许自启动/关联启动/后台活动',
         ok: _batteryIgnored,
         onFix: _busy ? null : _openBattery,
       ),

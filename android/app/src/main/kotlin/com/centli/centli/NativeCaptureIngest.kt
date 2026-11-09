@@ -368,7 +368,8 @@ object NativeCaptureIngest {
     // Fallback 与 Dart v11 标题门控对齐（不含「余额」，避免余额变动误抓）。
     private val MUST_TITLE: Pattern = Pattern.compile(
         "交易|支付|付款|收款|退款|退回|已退|红包|转账|扣款|消费|入账|到账|支出|" +
-            "还款|还清|代扣|缴费|充值|买单|付款码|汇款|转出|转入|收到|转账成功|已转账",
+            "还款|还清|代扣|缴费|充值|买单|付款码|汇款|转出|转入|收到|转账成功|已转账|" +
+            "动账|借记卡动账|交易提醒",
     )
     private val EXCLUDE_COMMON: Pattern = Pattern.compile(
         "验证码|登录|朋友圈|微信消息|发来一条|会话|拍了拍|互动消息|新的朋友|群聊|" +
@@ -416,6 +417,18 @@ object NativeCaptureIngest {
      * - Empty/bad JSON → fallback to alipay/wechat hardcode only
      * Returns null to drop.
      */
+    /** 通用壳标题：OEM 折叠/锁屏常不带支付词。 */
+    private fun isGenericNotificationTitle(title: String): Boolean {
+        val t = title.trim()
+        if (t.isEmpty()) return true
+        if (t == "支付宝" || t == "微信" || t == "微信支付" || t == "中国银行" || t == "中行") {
+            return true
+        }
+        if (t == "消息" || t == "通知" || t == "服务通知") return true
+        if (t.contains("条消息") || t.contains("条新通知") || t.contains("条通知")) return true
+        return false
+    }
+
     private fun matchPaymentRule(
         context: Context,
         pkg: String,
@@ -435,7 +448,10 @@ object NativeCaptureIngest {
             if (!MUST_TITLE.matcher(title).find()) {
                 val titleHit = (pkg.contains("tencent.mm") && title.contains("微信支付")) ||
                     (pkg.contains("Alipay") && (title.contains("交易提醒") || title.contains("交易通知")))
-                if (!titleHit) return null
+                val bodyHit = isGenericNotificationTitle(title) &&
+                    MUST_TITLE.matcher(body).find() &&
+                    parseAmount(title, text).amountMinor != null
+                if (!titleHit && !bodyHit) return null
             }
             val hint = when {
                 pkg.contains("Alipay", ignoreCase = true) -> "alipay"
@@ -471,7 +487,21 @@ object NativeCaptureIngest {
                     continue
                 }
                 if (!must.isNullOrBlank() && !Pattern.compile(must).matcher(keyword).find()) {
-                    continue
+                    // 荣耀等 OEM 常把标题写成「支付宝/您有1条消息」，支付词只在正文。
+                    // 仅当标题像通用壳、正文命中 must、且能解析出金额时才放行，降低营销误触。
+                    if (rule.matchOn != "title" ||
+                        !isGenericNotificationTitle(title) ||
+                        !Pattern.compile(must).matcher(body).find()
+                    ) {
+                        continue
+                    }
+                    val amt = parseAmount(title, text).amountMinor
+                    if (amt == null) continue
+                    if (!exclude.isNullOrBlank() &&
+                        Pattern.compile(exclude).matcher(body).find()
+                    ) {
+                        continue
+                    }
                 }
                 // 标题门控命中后：用正文判收支（对齐 Dart inferCaptureDirection）。
                 val inferred = inferCaptureDirection(title, text)

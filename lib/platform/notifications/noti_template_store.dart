@@ -98,17 +98,49 @@ abstract final class NotiTemplateStore {
   }
 
   static Future<void> _loadOfficial() async {
-    // 1) Documents override of official bundle
+    _ParsedTemplates? fromAssets;
+    try {
+      final raw = await rootBundle.loadString('assets/noti_templates.json');
+      fromAssets = _parseOfficialJson(raw);
+    } catch (_) {
+      fromAssets = null;
+    }
+
+    // 1) Documents override — but only if not older than bundled assets.
+    //    否则 v13 新增的中行等官方规则会被旧 documents 永久挡住。
     try {
       final doc = await _officialDocumentsFile();
       if (await doc.exists()) {
         final raw = await doc.readAsString();
         final parsed = _parseOfficialJson(raw);
         if (parsed != null) {
-          _official = parsed.templates;
-          _version = parsed.version;
-          _updatedAt = parsed.updatedAt;
-          _source = 'documents';
+          final assetNewer =
+              fromAssets != null && fromAssets.version > parsed.version;
+          if (!assetNewer) {
+            _official = parsed.templates;
+            _version = parsed.version;
+            _updatedAt = parsed.updatedAt;
+            _source = 'documents';
+            return;
+          }
+          // 资产更新：用 assets 覆盖内存，并回写 documents 以免下次仍读旧版。
+          _official = fromAssets.templates;
+          _version = fromAssets.version;
+          _updatedAt = fromAssets.updatedAt;
+          _source = 'assets';
+          try {
+            await doc.writeAsString(
+              jsonEncode({
+                'version': fromAssets.version,
+                'updated_at': fromAssets.updatedAt,
+                'templates': [
+                  for (final t in fromAssets.templates) t.toJson(),
+                ],
+              }),
+            );
+          } catch (_) {
+            // 回写失败仍使用 assets 内存态。
+          }
           return;
         }
       }
@@ -117,18 +149,12 @@ abstract final class NotiTemplateStore {
     }
 
     // 2) Bundled assets
-    try {
-      final raw = await rootBundle.loadString('assets/noti_templates.json');
-      final parsed = _parseOfficialJson(raw);
-      if (parsed != null) {
-        _official = parsed.templates;
-        _version = parsed.version;
-        _updatedAt = parsed.updatedAt;
-        _source = 'assets';
-        return;
-      }
-    } catch (_) {
-      // Fall through.
+    if (fromAssets != null) {
+      _official = fromAssets.templates;
+      _version = fromAssets.version;
+      _updatedAt = fromAssets.updatedAt;
+      _source = 'assets';
+      return;
     }
 
     // 3) Builtin
@@ -1009,8 +1035,8 @@ abstract final class NotiTemplateStore {
         packages: packages,
         defaultCurrency: 'CNY',
         mustContainRegex:
-            r'支付成功|付款成功|交易成功|消费成功|已支付|扣款|支出|转出|转入|收款|到账|入账|退款',
-        excludeTextRegex: r'验证码|登录|还款提醒|账单提醒|动态码',
+            r'支付成功|付款成功|交易成功|消费成功|已支付|扣款|支出|转出|转入|收款|到账|入账|退款|动账|借记卡动账|交易提醒',
+        excludeTextRegex: r'验证码|登录|还款提醒|账单提醒|动态码|营销|活动',
         amountRegex: kAmountRegex,
         direction: 'out',
         matchOn: 'body',
@@ -1113,7 +1139,7 @@ class TemplateUpdateResult {
 }
 
 /// Keep in sync with assets/noti_templates.json `version`.
-const int kNotiTemplateFallbackVersion = 12;
+const int kNotiTemplateFallbackVersion = 13;
 
 class JoinWatchResult {
   const JoinWatchResult({

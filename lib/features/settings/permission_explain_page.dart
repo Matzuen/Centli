@@ -181,7 +181,7 @@ class _PermissionExplainPageState extends ConsumerState<PermissionExplainPage>
                       const SizedBox(height: CentliSpacing.dense),
                       const Text('3. 支付悬浮窗权限（可选，便于边付边记）'),
                       const SizedBox(height: CentliSpacing.dense),
-                      const Text('4. 自启动 / 后台运行（被系统杀进程后能续听）'),
+                      const Text('4. 自启动 / 后台运行（被系统杀进程后能续听；荣耀 MagicOS：应用启动管理→手动管理）'),
                     ],
                   ),
                 ),

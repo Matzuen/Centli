@@ -86,7 +86,7 @@ void main() {
   test('assets/noti_templates.json mirrors the builtin rules (v12)', () async {
     final rawJson = await File('assets/noti_templates.json').readAsString();
     final map = jsonDecode(rawJson) as Map<String, dynamic>;
-    expect(map['version'], 12);
+    expect(map['version'], 13);
     final list = (map['templates'] as List).cast<Map<String, dynamic>>();
     final assets = {
       for (final item in list) item['id'] as String: NotiTemplate.fromJson(item),
@@ -102,7 +102,11 @@ void main() {
       expect(a.amountRegex, b.amountRegex, reason: entry.key);
       expect(a.direction, b.direction, reason: entry.key);
       expect(a.matchOn, b.matchOn, reason: entry.key);
-      expect(b.matchOn, 'title', reason: '${entry.key} must be title-only');
+      if (entry.key == 'boc_zh') {
+        expect(b.matchOn, 'body', reason: 'boc uses body gate');
+      } else {
+        expect(b.matchOn, 'title', reason: '${entry.key} must be title-only');
+      }
       expect(a.defaultAccountHint, b.defaultAccountHint, reason: entry.key);
       expect(a.packages, b.packages, reason: entry.key);
       // 主金额正则须带币种/符号；裸数字靠 yuan 回退，避免把 10-17 吃成 ¥10。
@@ -111,7 +115,7 @@ void main() {
       expect(re.firstMatch('金额 15.80 元')?.group(1), isNull, reason: entry.key);
     }
     final ids = [for (final item in list) item['id'] as String];
-    expect(ids, ['alipay_zh', 'wechat_zh']);
+    expect(ids, ['alipay_zh', 'wechat_zh', 'boc_zh']);
   });
 
   test('标题门控后由正文判收支', () {
@@ -165,5 +169,29 @@ void main() {
       isTrue,
     );
     expect(refund.amountMinor, 2850);
+  });
+
+  test('荣耀壳标题 + 正文交易提醒支出仍抓', () {
+    final r = parseNotification(
+      raw(alipay, '交易提醒\n你有一笔61.72元的支出', title: '支付宝'),
+    );
+    expect(r.templateId, 'alipay_zh');
+    expect(r.ok, isTrue);
+    expect(r.amountMinor, 6172);
+    expect(r.direction, 'out');
+  });
+
+  test('中行动账提醒看正文', () {
+    final r = parseNotification(
+      raw(
+        'com.chinamworld.bocmbci',
+        '借记卡动账提醒：支出 61.72 元',
+        title: '您有1条消息',
+      ),
+    );
+    expect(r.templateId, 'boc_zh');
+    expect(r.ok, isTrue);
+    expect(r.amountMinor, 6172);
+    expect(r.direction, 'out');
   });
 }

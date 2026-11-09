@@ -1,6 +1,6 @@
 {
-  "version": 12,
-  "updated_at": "2026-11-04",
+  "version": 13,
+  "updated_at": "2026-11-09",
   "templates": [
     {
       "id": "alipay_zh",
@@ -35,6 +35,23 @@
       "defaultAccountHint": "wechat",
       "direction": "out",
       "matchOn": "title"
+    },
+    {
+      "id": "boc_zh",
+      "name": "中国银行",
+      "packages": [
+        "com.chinamworld.bocmbci"
+      ],
+      "defaultCurrency": "CNY",
+      "titleRegex": null,
+      "mustContainRegex": "动账|借记卡动账|入账|到账|支出|转账|消费|扣款|交易|收入",
+      "excludeTextRegex": "验证码|登录|营销|还款提醒|账单提醒|动态码|活动",
+      "amountRegex": "(?:(?:USD|EUR|CNY|HKD|TWD|JPY)\\s*|(?:¥|￥|\\$|€))\\s*([0-9]+(?:,[0-9]{3})*(?:\\.[0-9]{1,2})?)",
+      "merchantRegex": null,
+      "merchantFromTitle": false,
+      "defaultAccountHint": "bank_boc",
+      "direction": "out",
+      "matchOn": "body"
     }
   ]
 }
