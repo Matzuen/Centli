@@ -222,6 +222,9 @@ class MainActivity : FlutterFragmentActivity() {
                 "getDroppedNotifications" -> {
                     result.success(CentliNotificationListener.getDroppedNotifications(this))
                 }
+                "getCaptureDiagnostics" -> {
+                    result.success(CentliNotificationListener.getCaptureDiagnostics(this))
+                }
                 "clearDroppedNotifications" -> {
                     CentliNotificationListener.clearDroppedNotifications(this)
                     result.success(null)

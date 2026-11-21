@@ -53,7 +53,43 @@ void main() {
       expect(detectCurrencyNearMatch(body2, m2, 'CNY'), 'EUR');
     });
   });
-group('payment filter drops chat / non-pay', () {
+  group('payment filter drops chat / non-pay', () {
+    test('chooses actual payment over original price and discount', () {
+      final raw = RawNotification(
+        pkg: 'com.tencent.mm',
+        title: '支付成功',
+        text: '原价 ¥30.00，优惠 ¥2.00，实付 ¥28.00',
+        whenMs: 1,
+      );
+      final r = parseNotification(raw);
+      expect(r.ok, isTrue);
+      expect(r.amountMinor, 2800);
+    });
+
+    test('chooses current payment over account balance', () {
+      final raw = RawNotification(
+        pkg: 'com.tencent.mm',
+        title: '支付成功',
+        text: '账户余额 ¥1,256.00，本次支付 ¥28.00',
+        whenMs: 1,
+      );
+      final r = parseNotification(raw);
+      expect(r.ok, isTrue);
+      expect(r.amountMinor, 2800);
+    });
+
+    test('leaves conflicting explicit amounts for review', () {
+      final raw = RawNotification(
+        pkg: 'com.tencent.mm',
+        title: '支付成功',
+        text: '消费金额 ¥28.00，支付金额 ¥30.00',
+        whenMs: 1,
+      );
+      final r = parseNotification(raw);
+      expect(r.ok, isFalse);
+      expect(r.amountMinor, 2800);
+    });
+
     test('wechat chat message is not matched', () {
       final raw = RawNotification(
         pkg: 'com.tencent.mm',
@@ -101,17 +137,20 @@ group('payment filter drops chat / non-pay', () {
       expect(r.templateId, isNull);
     });
 
-    test('alipay pay success without amount still matched (parse_ok false)', () {
-      final raw = RawNotification(
-        pkg: 'com.eg.android.AlipayGphone',
-        title: '支付成功',
-        text: '付款成功（无金额）',
-        whenMs: 1,
-      );
-      final r = parseNotification(raw);
-      expect(r.templateId, 'alipay_zh');
-      expect(r.ok, isFalse);
-    });
+    test(
+      'alipay pay success without amount still matched (parse_ok false)',
+      () {
+        final raw = RawNotification(
+          pkg: 'com.eg.android.AlipayGphone',
+          title: '支付成功',
+          text: '付款成功（无金额）',
+          whenMs: 1,
+        );
+        final r = parseNotification(raw);
+        expect(r.templateId, 'alipay_zh');
+        expect(r.ok, isFalse);
+      },
+    );
 
     test('alipay jiaoyi reminder with amount matches', () {
       final raw = RawNotification(
@@ -240,42 +279,40 @@ group('payment filter drops chat / non-pay', () {
     });
   });
 
+  group('manual capture parser (share/OCR/clipboard)', () {
+    test('parses wechat transfer send-out', () {
+      final r = parseManualCaptureText('向张三转账成功 ¥20.00');
+      expect(r.templateId, isNotNull);
+      expect(r.ok, isTrue);
+      expect(r.amountMinor, 2000);
+      expect(r.merchant, contains('张三'));
+    });
 
-group('manual capture parser (share/OCR/clipboard)', () {
-  test('parses wechat transfer send-out', () {
-    final r = parseManualCaptureText('向张三转账成功 ¥20.00');
-    expect(r.templateId, isNotNull);
-    expect(r.ok, isTrue);
-    expect(r.amountMinor, 2000);
-    expect(r.merchant, contains('张三'));
+    test('parses red packet text', () {
+      final r = parseManualCaptureText('微信红包 ¥8.88');
+      expect(r.templateId, 'manual_transfer_zh');
+      expect(r.ok, isTrue);
+      expect(r.amountMinor, 888);
+    });
+
+    test('rejects chat-like text', () {
+      final r = parseManualCaptureText('张三发来一条消息：今晚吃饭吗');
+      expect(r.templateId, isNull);
+      expect(r.ok, isFalse);
+    });
+
+    test('accepts amount with money mark without keyword', () {
+      final r = parseManualCaptureText('星巴克 ¥28.50');
+      expect(r.templateId, isNotNull);
+      expect(r.ok, isTrue);
+    });
+
+    test('transfer with merchant line', () {
+      final r = parseManualCaptureText('转账成功\n向 李四 转账\n¥15.00');
+      expect(r.ok, isTrue);
+      expect(r.amountMinor, 1500);
+    });
   });
-
-  test('parses red packet text', () {
-    final r = parseManualCaptureText('微信红包 ¥8.88');
-    expect(r.templateId, 'manual_transfer_zh');
-    expect(r.ok, isTrue);
-    expect(r.amountMinor, 888);
-  });
-
-  test('rejects chat-like text', () {
-    final r = parseManualCaptureText('张三发来一条消息：今晚吃饭吗');
-    expect(r.templateId, isNull);
-    expect(r.ok, isFalse);
-  });
-
-  test('accepts amount with money mark without keyword', () {
-    final r = parseManualCaptureText('星巴克 ¥28.50');
-    expect(r.templateId, isNotNull);
-    expect(r.ok, isTrue);
-  });
-
-  test('transfer with merchant line', () {
-    final r = parseManualCaptureText('转账成功\n向 李四 转账\n¥15.00');
-    expect(r.ok, isTrue);
-    expect(r.amountMinor, 1500);
-  });
-});
-
 
   group('ParseResult.direction', () {
     test('expense pay success carries direction out', () {
@@ -324,7 +361,6 @@ group('manual capture parser (share/OCR/clipboard)', () {
     });
   });
 
-
   group('T1-3 income and refund templates', () {
     test('alipay 收款到账 is direction in', () {
       final raw = RawNotification(
@@ -350,7 +386,10 @@ group('manual capture parser (share/OCR/clipboard)', () {
       final r = parseNotification(raw);
       expect(r.templateId, 'alipay_zh');
       expect(r.direction, 'in');
-      expect(isRefundSignal(templateId: r.templateId, title: raw.title), isTrue);
+      expect(
+        isRefundSignal(templateId: r.templateId, title: raw.title),
+        isTrue,
+      );
       expect(r.ok, isTrue);
       expect(r.amountMinor, 2850);
     });
@@ -397,13 +436,13 @@ group('manual capture parser (share/OCR/clipboard)', () {
 
   group('微信红包 income phrasing (T0)', () {
     // v9：关键词只看标题。真实微信通知的标题就是「微信支付」「收款到账」
-  // 「你领取了一个红包」这类，所以 helper 默认把正文当作标题。
-  RawNotification wx(String text, {String? title}) => RawNotification(
-        pkg: 'com.tencent.mm',
-        title: title ?? text,
-        text: text,
-        whenMs: 1,
-      );
+    // 「你领取了一个红包」这类，所以 helper 默认把正文当作标题。
+    RawNotification wx(String text, {String? title}) => RawNotification(
+      pkg: 'com.tencent.mm',
+      title: title ?? text,
+      text: text,
+      whenMs: 1,
+    );
 
     test('你领取了张三的红包 is in', () {
       final r = parseNotification(wx('你领取了张三的红包 ¥8.88'));
@@ -601,5 +640,4 @@ group('manual capture parser (share/OCR/clipboard)', () {
       expect(NotiTemplate.normalizeDirection('nope'), 'out');
     });
   });
-
 }

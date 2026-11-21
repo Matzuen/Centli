@@ -4,8 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../core/widgets/glass.dart';
 
-
-/// Centli 绿紫渐变主题（薄荷绿 → 淡紫 → 丁香紫）+ 统一圆角 / 卡片。
+/// Centli 青紫主题：高辨识度主色搭配低干扰中性页面。
 /// Shared layout density tokens — prefer these over one-off magic numbers.
 abstract final class CentliSpacing {
   /// Horizontal page inset (ListView / column).
@@ -59,10 +58,9 @@ abstract final class CentliSpacing {
 
 abstract final class CentliTheme {
   /// Brand purple — primary chrome / CTAs（偏淡、低饱和）。
-  static const seed = Color(0xFF8B84D6);
-  static const brandPrimary = Color(0xFF8B84D6);
-  /// Soft mint accent (pairs with purple in the gradient).
-  static const brandGreen = Color(0xFF6BB89A);
+  static const seed = Color(0xFF6D55D9);
+  static const brandPrimary = Color(0xFF6D55D9);
+  static const brandGreen = Color(0xFF159D98);
 
   /// CTA pill gradient: mint -> lilac (master 绿紫, not Teal).
   static const brandGradient = LinearGradient(
@@ -73,34 +71,36 @@ abstract final class CentliTheme {
   static const brandGradientDark = LinearGradient(
     begin: Alignment.centerLeft,
     end: Alignment.centerRight,
-    colors: [Color(0xFF7BC4A8), Color(0xFF9B94E0)],
+    colors: [Color(0xFF45C6B5), Color(0xFF9A86FF)],
   );
   static LinearGradient brandGrad(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     return dark ? brandGradientDark : brandGradient;
   }
 
-  // 背景渐变：薄荷绿 → 淡紫 → 丁香紫（整体略压深，底部紫更明显）。
-  static const gradientTop = Color(0xFFD8EBE2);
-  static const gradientMid = Color(0xFFE6DFF2);
-  static const gradientBottom = Color(0xFFD9CCE8);
+  // Nearly neutral surfaces keep transaction lists readable; brand color stays
+  // on actions, selection and small accent marks.
+  static const gradientTop = Color(0xFFF2F8F7);
+  static const gradientMid = Color(0xFFF5F5FA);
+  static const gradientBottom = Color(0xFFF1EFF9);
 
-  static const cardRadius = 22.0;
+  static const cardRadius = 8.0;
   static const pillRadius = 28.0;
 
   static const expenseRed = Color(0xFFE53935);
-  static const incomeGreen = Color(0xFF43A047);
+  static const incomeGreen = Color(0xFF159D98);
   static const warningAmber = Color(0xFFF9A825);
   static const transferBlue = Color(0xFF1E88E5);
+
   /// Legacy name kept for call sites; value is [brandPrimary].
   static const softBlue = brandPrimary;
   static const coral = Color(0xFFFF8A80);
   // Light keypad — muted green / purple chrome.
   static const keypadNumBgLight = Color(0xFFF1F3F5);
-  static const keypadOpBgLight = Color(0xFFE5F3EC);
+  static const keypadOpBgLight = Color(0xFFDDF4F0);
   static const keypadAcBgLight = Color(0xFFFEDBD7);
-  static const keypadConfirmLight = Color(0xFF8B84D6);
-  static const keypadOpFgLight = Color(0xFF4A9A7A);
+  static const keypadConfirmLight = Color(0xFF6D55D9);
+  static const keypadOpFgLight = Color(0xFF087F79);
   static const keypadAcFgLight = Color(0xFFA45D61);
   static const keypadNumFgLight = Color(0xFF1F2229);
   static const chipBorderLight = Color(0xFFE5E7EB);
@@ -109,54 +109,54 @@ abstract final class CentliTheme {
   static const keypadNumBgDark = Color(0xFF2A2F3A);
   static const keypadOpBgDark = Color(0xFF2A3A34);
   static const keypadAcBgDark = Color(0xFF432E2E);
-  static const keypadConfirmDark = Color(0xFF9B94E0);
+  static const keypadConfirmDark = Color(0xFF9A86FF);
 
   /// Brightness-aware keypad backgrounds (prefer these over Light/Dark consts).
   static Color keypadNumBg(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark
-          ? keypadNumBgDark
-          : keypadNumBgLight;
+      ? keypadNumBgDark
+      : keypadNumBgLight;
 
   static Color keypadOpBg(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark
-          ? keypadOpBgDark
-          : keypadOpBgLight;
+      ? keypadOpBgDark
+      : keypadOpBgLight;
 
   static Color keypadAcBg(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark
-          ? keypadAcBgDark
-          : keypadAcBgLight;
+      ? keypadAcBgDark
+      : keypadAcBgLight;
 
   static Color keypadConfirm(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark
-          ? keypadConfirmDark
-          : keypadConfirmLight;
+      ? keypadConfirmDark
+      : keypadConfirmLight;
 
   /// AC / backspace foreground.
   static Color keypadAcFg(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark
-          ? Theme.of(context).colorScheme.error
-          : keypadAcFgLight;
+      ? Theme.of(context).colorScheme.error
+      : keypadAcFgLight;
 
   static Color keypadOpFg(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark
-          ? softBlue
-          : keypadOpFgLight;
+      ? softBlue
+      : keypadOpFgLight;
 
   static Color keypadNumFg(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark
-          ? Theme.of(context).colorScheme.onSurface
-          : keypadNumFgLight;
+      ? Theme.of(context).colorScheme.onSurface
+      : keypadNumFgLight;
 
   static Color chipBorder(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark
-          ? Theme.of(context).colorScheme.outlineVariant
-          : chipBorderLight;
+      ? Theme.of(context).colorScheme.outlineVariant
+      : chipBorderLight;
 
   static List<Color> scaffoldGradientColors({bool dark = false}) {
     if (dark) {
       // 深色：墨绿 → 靛紫 → 丁香暗紫，看得出青紫渐变但不刺眼。
-      return const [Color(0xFF15241E), Color(0xFF1A1828), Color(0xFF241828)];
+      return const [Color(0xFF112422), Color(0xFF1C1A2B), Color(0xFF252033)];
     }
     return const [gradientTop, gradientMid, gradientBottom];
   }
@@ -201,7 +201,6 @@ abstract final class CentliTheme {
 
   /// 毛玻璃轻提示距底栏上方的间距。
   static const double glassSnackBottomGap = 88;
-
 
   /// 玻璃填充色：浅色白雾 0.28 / 深色炭灰 0.24（更通透，靠模糊 + 投影分界）。
   static Color glassTint(BuildContext context, {bool? dark}) {
@@ -714,9 +713,7 @@ class CentliGradientScaffold extends StatelessWidget {
           ),
         ),
         Positioned.fill(
-          child: ColoredBox(
-            color: CentliTheme.glassVeil(context, dark: dark),
-          ),
+          child: ColoredBox(color: CentliTheme.glassVeil(context, dark: dark)),
         ),
         Scaffold(
           extendBody: extendBody,
@@ -847,10 +844,8 @@ class CentliEmptyState extends StatelessWidget {
             Text(
               message!,
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                    height: 1.4,
-                  ),
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: scheme.onSurfaceVariant, height: 1.4),
             ),
           ],
           if (action != null) ...[
@@ -862,4 +857,3 @@ class CentliEmptyState extends StatelessWidget {
     );
   }
 }
-

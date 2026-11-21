@@ -61,6 +61,10 @@ object NativeCaptureIngest {
         val title = (payload["title"] as? String).orEmpty()
         val text = (payload["text"] as? String).orEmpty()
         if (title.isBlank() && text.isBlank()) return null
+        if (UNSETTLED_STATUS.containsMatchIn("$title $text")) {
+            Log.i(TAG, "drop unsettled notification pkg=$pkg")
+            return null
+        }
 
         // Strict: only payment-success style notices (aligned with Dart noti_templates).
         val match = matchPaymentRule(context, pkg, title, text)
@@ -135,7 +139,7 @@ object NativeCaptureIngest {
             val merchant = parsed.merchant
             val amountMinor = parsed.amountMinor
             val currency = parsed.currency
-            val parseOk = amountMinor != null
+            val parseOk = amountMinor != null && parsed.certain
             val notifKey = (payload["key"] as? String)?.takeIf { it.isNotBlank() }
             val dedupe = buildDedupeKey(
                 pkg, title, text, merchant, amountMinor, whenMs, parseOk, notifKey,
@@ -358,6 +362,7 @@ object NativeCaptureIngest {
         val amountMinor: Int?,
         val currency: String,
         val merchant: String?,
+        val certain: Boolean = true,
     )
 
     // G29.1 + AutoBookKeeping：未成交/失败类一律丢弃。
@@ -382,23 +387,23 @@ object NativeCaptureIngest {
         "支出|付款|支付|消费|扣款|转出|提现|买单|代扣|还款|还清|汇款|缴费|充值",
     )
     private val INCOME_HINT: Pattern = Pattern.compile(
-        "退款|退回|已退|收入|收款|到账|入账|转入|收到|转账成功|已转账|" +
+        "退款|退回|已退|收入|收款|到账|入账|转入|收到|对方已转账|对方已收款|" +
             "向你转账|转账给你|你领取了.+红包|收到.+转账",
+    )
+    private val OUTGOING_TRANSFER_HINT: Pattern = Pattern.compile(
+        "你(?:已)?(?:向.{0,12})?转账(?:给|至|到)|已向.{0,12}转账|" +
+            "你发起了.{0,12}转账|发起.{0,4}转账|转出",
     )
 
     /** Align Dart [inferCaptureDirection]: body first, then title; income beats expense. */
     private fun inferCaptureDirection(title: String, text: String): String? {
         fun hint(s: String): String? {
             if (s.isBlank()) return null
-            if (INCOME_HINT.matcher(s).find()) return "in"
-            if (EXPENSE_HINT.matcher(s).find()) return "out"
-            if (s.contains("转账") &&
-                !s.contains("转账成功") &&
-                !s.contains("已转账") &&
-                !s.contains("向你转账")
-            ) {
-                return "out"
-            }
+            val income = INCOME_HINT.matcher(s).find()
+            val outgoingTransfer = OUTGOING_TRANSFER_HINT.matcher(s).find()
+            if (income && outgoingTransfer) return null
+            if (income) return "in"
+            if (outgoingTransfer || EXPENSE_HINT.matcher(s).find()) return "out"
             return null
         }
         return hint(text) ?: hint(title)
@@ -642,6 +647,10 @@ object NativeCaptureIngest {
         "(?:金额|消费|支付|支出|收入|转入|转出|扣款|付款|收款|入账|提现|退款|已支付)" +
             "[^0-9¥￥]{0,8}(?:¥|￥)?\\s*([0-9]+(?:,[0-9]{3})*(?:\\.[0-9]{1,2})?)",
     )
+    private val UNSETTLED_STATUS = Regex(
+        "待支付|未支付|还未支付|支付失败|付款失败|扣款失败|交易失败|转账失败|退款失败|交易关闭|自动取消|" +
+            "(?:退款|转账|付款|交易).{0,4}(?:处理中|申请中|等待处理|尚未到账|未到账)",
+    )
 
     fun currencyDecimals(ccy: String): Int = when (ccy.uppercase()) {
         "JPY" -> 0
@@ -674,6 +683,10 @@ object NativeCaptureIngest {
         symbolPrefix: Boolean,
     ): Parsed? {
         val m = pattern.matcher(body)
+        var best: Parsed? = null
+        var bestScore = Int.MIN_VALUE
+        var ambiguous = false
+        var previousEnd = 0
         while (m.find()) {
             val end = m.end()
             if (end < body.length) {
@@ -691,9 +704,43 @@ object NativeCaptureIngest {
             } else {
                 "CNY"
             }
-            return Parsed(toMinor(currency, major), currency, guessMerchant(title, text))
+            val context = body.substring(previousEnd, m.start())
+            val label = Regex(
+                "本次支付|本次付款|实际支付|实际付款|实付金额|实付款|实付|支付金额|付款金额|" +
+                    "扣款金额|消费金额|转账金额|收款金额|退款金额|到账金额|收入金额|支出金额|" +
+                    "已付款|已支付|已扣款|付款成功|支付成功",
+            ).findAll(context).lastOrNull()?.value
+            val excluded = Regex("余额|原价|优惠|立减|省下|应付|商品总价|商品金额|积分|返现")
+                .containsMatchIn(context)
+            val score = when {
+                excluded && label == null -> -4
+                label in setOf(
+                    "本次支付", "本次付款", "实际支付", "实际付款", "实付金额", "实付款", "实付",
+                    "支付金额", "付款金额", "扣款金额", "消费金额", "转账金额", "收款金额",
+                    "退款金额", "到账金额", "收入金额", "支出金额",
+                ) -> 8
+                label in setOf("已付款", "已支付", "已扣款", "付款成功", "支付成功") -> 4
+                else -> 0
+            }
+            val candidateMinor = toMinor(currency, major)
+            if (score > bestScore) {
+                bestScore = score
+                best = Parsed(candidateMinor, currency, guessMerchant(title, text))
+                ambiguous = false
+            } else if (score == bestScore && best?.let {
+                    it.amountMinor != candidateMinor || it.currency != currency
+                } == true
+            ) {
+                ambiguous = true
+            }
+            previousEnd = m.end()
         }
-        return null
+        if (bestScore < 0) return null
+        if (ambiguous) {
+            val selected = best ?: return null
+            return Parsed(null, selected.currency, selected.merchant, certain = false)
+        }
+        return best
     }
 
     private fun detectCurrency(body: String, start: Int, end: Int, matched: String): String {

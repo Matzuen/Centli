@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="light dark" />
+  <title>Centli 厘记 · 界面交互原型</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="stage">
+    <aside class="stage-note">
+      <div class="stage-note__brand">
+        <span class="stage-note__dot"></span>
+        Centli 厘记 · 原型
+      </div>
+      <h1>厘清每一笔账单</h1>
+      <p>
+        这是一个可交互的界面原型，融合了钱迹的清爽流水、鲨鱼记账的三秒记账、Finch
+        的沉浸仪表盘，以及猫猫记账的轻陪伴感。所有操作都写进本地存储，并可用
+        Centli 原生格式导出 JSON。
+      </p>
+      <div class="stage-note__chips">
+        <span>点击中间「记一笔」</span>
+        <span>左右箭头切换月份</span>
+        <span>待确认卡片可直接入账</span>
+      </div>
+    </aside>
+
+    <div class="phone" id="phone">
+      <div class="phone__statusbar">
+        <span id="statusbar-clock">9:41</span>
+        <span class="phone__island"></span>
+        <span class="phone__status-icons">▂▄▆ ▰</span>
+      </div>
+
+      <div class="app">
+        <header class="topbar" id="topbar"></header>
+
+        <main class="view" id="main" aria-live="polite"></main>
+
+        <nav class="tabbar" id="tabbar">
+          <button class="tabbar__item is-active" data-action="tab" data-tab="home" aria-label="首页">
+            <span class="tabbar__icon">⌂</span>
+            <span class="tabbar__label">首页</span>
+          </button>
+          <button class="tabbar__item" data-action="tab" data-tab="stats" aria-label="统计">
+            <span class="tabbar__icon">▥</span>
+            <span class="tabbar__label">统计</span>
+          </button>
+          <button class="tabbar__add" id="tab-add" aria-label="记一笔">
+            <span class="tabbar__add-plus">＋</span>
+            <span class="tabbar__add-label">记一笔</span>
+          </button>
+          <button class="tabbar__item" data-action="tab" data-tab="assets" aria-label="资产">
+            <span class="tabbar__icon">▤</span>
+            <span class="tabbar__label">资产</span>
+          </button>
+          <button class="tabbar__item" data-action="tab" data-tab="me" aria-label="我的">
+            <span class="tabbar__icon">☺</span>
+            <span class="tabbar__label">我的</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="backdrop" id="backdrop"></div>
+      <div class="sheet" id="book-sheet"></div>
+      <div class="sheet" id="detail-sheet"></div>
+      <div class="modal" id="modal"></div>
+      <div class="toast" id="toast"></div>
+    </div>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

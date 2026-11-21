@@ -100,6 +100,7 @@ class CentliNotificationListener : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         if (sbn == null) return
+        recordNotificationCallback(this)
         handlePosted(sbn, fromCatchUp = false)
     }
 
@@ -306,9 +307,11 @@ class CentliNotificationListener : NotificationListenerService() {
         private const val KEY_LAST_REASON = "listener_last_reason"
         private const val KEY_LAST_CHANGE_AT = "listener_last_change_at"
         private const val KEY_LAST_DISCONNECTED = "listener_last_disconnected"
+        private const val KEY_CAPTURE_CALLBACK_COUNT = "capture_callback_count"
+        private const val KEY_CAPTURE_LAST_CALLBACK_AT = "capture_last_callback_at"
 
-        /** 内容去重窗口（对齐 AutoBookKeeping 5 分钟）。 */
-        private const val CONTENT_DEDUP_WINDOW_MS = 5 * 60 * 1000L
+        /** Short grace window for duplicate OEM callbacks; longer windows hide repeat purchases. */
+        private const val CONTENT_DEDUP_WINDOW_MS = 8 * 1000L
         /** 重连补漏：只扫近 3 分钟内仍挂在状态栏的支付通知。 */
         private const val CATCH_UP_WINDOW_MS = 3 * 60 * 1000L
         private val recentContentDedup = LinkedHashMap<String, Long>()
@@ -654,6 +657,22 @@ class CentliNotificationListener : NotificationListenerService() {
 
         fun clearDroppedNotifications(context: Context) {
             prefs(context).edit().remove(KEY_DROPS).apply()
+        }
+
+        private fun recordNotificationCallback(context: Context) {
+            val p = prefs(context)
+            p.edit()
+                .putInt(KEY_CAPTURE_CALLBACK_COUNT, p.getInt(KEY_CAPTURE_CALLBACK_COUNT, 0) + 1)
+                .putLong(KEY_CAPTURE_LAST_CALLBACK_AT, System.currentTimeMillis())
+                .apply()
+        }
+
+        fun getCaptureDiagnostics(context: Context): Map<String, Any> {
+            val p = prefs(context)
+            return mapOf(
+                "callbackCount" to p.getInt(KEY_CAPTURE_CALLBACK_COUNT, 0),
+                "lastCallbackAtMs" to p.getLong(KEY_CAPTURE_LAST_CALLBACK_AT, 0L),
+            )
         }
 
         @Synchronized

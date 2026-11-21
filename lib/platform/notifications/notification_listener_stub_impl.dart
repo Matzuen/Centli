@@ -15,7 +15,7 @@ abstract final class NotificationCaptureStub {
 
   /// Optional deep-link handler (local-push tap). Stub never invokes it.
   static void Function(String route, String? pendingId, {bool review})?
-      onOpenRoute;
+  onOpenRoute;
 
   static void Function(Map<String, dynamic> payload)? onPendingIntake;
 
@@ -40,8 +40,7 @@ abstract final class NotificationCaptureStub {
   static Future<bool> awaitListenerConnected({
     Duration timeout = const Duration(seconds: 5),
     Duration step = const Duration(milliseconds: 250),
-  }) async =>
-      false;
+  }) async => false;
 
   static Future<void> forceListenerRebind() async {}
 
@@ -116,6 +115,8 @@ abstract final class NotificationCaptureStub {
   static Future<List<DroppedNotification>> getDroppedNotifications() async =>
       const [];
 
+  static Future<Map<String, dynamic>> getCaptureDiagnostics() async => const {};
+
   static Future<void> clearDroppedNotifications() async {}
 
   static Future<void> recordDroppedNotification({
@@ -124,15 +125,11 @@ abstract final class NotificationCaptureStub {
     String reason = 'weak',
   }) async {}
 
-  static Future<List<LaunchableAppInfo>> listLaunchableApps() async =>
-      const [];
+  static Future<List<LaunchableAppInfo>> listLaunchableApps() async => const [];
 }
 
 class LaunchableAppInfo {
-  const LaunchableAppInfo({
-    required this.packageName,
-    required this.label,
-  });
+  const LaunchableAppInfo({required this.packageName, required this.label});
 
   final String packageName;
   final String label;

@@ -38,6 +38,7 @@ Future<bool?> showBookkeepingSheet(
   Transaction? template,
   String? initialNote,
   DateTime? initialHappenAt,
+  String? initialType,
 }) {
   // Detail-page rows collect edits and persist them on 保存; the sheet saves
   // everything when closed via ✓. Drop any unconsumed detail amount so the
@@ -56,6 +57,7 @@ Future<bool?> showBookkeepingSheet(
       template: template,
       initialNote: initialNote,
       initialHappenAt: initialHappenAt,
+      initialType: initialType,
     ),
   );
 }
@@ -67,6 +69,7 @@ class BookkeepingSheet extends ConsumerStatefulWidget {
     this.template,
     this.initialNote,
     this.initialHappenAt,
+    this.initialType,
   });
 
   final Transaction? existing;
@@ -79,7 +82,9 @@ class BookkeepingSheet extends ConsumerStatefulWidget {
 
   final DateTime? initialHappenAt;
 
-@override
+  final String? initialType;
+
+  @override
   ConsumerState<BookkeepingSheet> createState() => _BookkeepingSheetState();
 }
 
@@ -88,10 +93,10 @@ class _BookkeepingSheetState extends ConsumerState<BookkeepingSheet> {
 
   /// 分类 kind：与交易类型对齐（含 transfer）。
   String get _categoryKind => switch (_type) {
-        'in' => 'in',
-        'transfer' => 'transfer',
-        _ => 'out',
-      };
+    'in' => 'in',
+    'transfer' => 'transfer',
+    _ => 'out',
+  };
   String _amountText = '0';
   String _toAmountText = '0';
   String? _fxRateText;
@@ -103,6 +108,7 @@ class _BookkeepingSheetState extends ConsumerState<BookkeepingSheet> {
   String? _categoryId;
   final _noteCtrl = TextEditingController();
   List<String> _tags = [];
+
   /// Sub-transactions queued while composing a new bill (「附加」).
   List<DraftSubTxn> _draftSubs = [];
   List<Account> _accounts = [];
@@ -121,6 +127,7 @@ class _BookkeepingSheetState extends ConsumerState<BookkeepingSheet> {
   @override
   void initState() {
     super.initState();
+    _type = widget.initialType ?? 'out';
     final existing = widget.existing;
     final seed = widget.initialHappenAt;
     if (existing != null) {
@@ -140,7 +147,6 @@ class _BookkeepingSheetState extends ConsumerState<BookkeepingSheet> {
     }
     _load();
   }
-
 
   @override
   void dispose() {
@@ -171,7 +177,9 @@ class _BookkeepingSheetState extends ConsumerState<BookkeepingSheet> {
       }
     }
     final assetTypes = typeById.values.toList();
-    final rememberAccRaw = await db.getSetting(PrefKeys.rememberCategoryAccount);
+    final rememberAccRaw = await db.getSetting(
+      PrefKeys.rememberCategoryAccount,
+    );
     final rememberNoteRaw = await db.getSetting(PrefKeys.rememberCategoryNote);
     final existing = widget.existing;
     if (existing != null) {
@@ -207,8 +215,7 @@ class _BookkeepingSheetState extends ConsumerState<BookkeepingSheet> {
     if (!mounted) return;
     final ledgerNamesByAcc = <String, String>{
       for (final a in allAccounts)
-        if (ledgerNameMap[a.ledgerId] != null)
-          a.id: ledgerNameMap[a.ledgerId]!,
+        if (ledgerNameMap[a.ledgerId] != null) a.id: ledgerNameMap[a.ledgerId]!,
     };
     setState(() {
       _ledgerId = ledgerId;
@@ -235,14 +242,16 @@ class _BookkeepingSheetState extends ConsumerState<BookkeepingSheet> {
         _toAccountId = existing.toAccountId;
         _categoryId = existing.categoryId;
         if (pendingAmount != null && pendingAmount > 0) {
-          _amountText = fromMinor(existing.currency, pendingAmount)
-              .toStringAsFixed(currencyDecimals[existing.currency] ?? 2);
+          _amountText = fromMinor(
+            existing.currency,
+            pendingAmount,
+          ).toStringAsFixed(currencyDecimals[existing.currency] ?? 2);
           if (_amountText.contains('.')) {
             _amountText = _amountText.replaceFirst(RegExp(r'\.?0+$'), '');
             if (_amountText.isEmpty) _amountText = '0';
           }
         }
-            _noteCtrl.text = existing.note ?? '';
+        _noteCtrl.text = existing.note ?? '';
         _tags = List<String>.from(decodeTxnTags(existing.tags));
         _happenAt = DateTime.fromMillisecondsSinceEpoch(
           existing.happenAt,
@@ -271,18 +280,20 @@ class _BookkeepingSheetState extends ConsumerState<BookkeepingSheet> {
         _tags = List<String>.from(decodeTxnTags(template.tags));
         _happenAt = DateTime.now();
       } else {
-        final rememberedAcc = last?.accountId != null &&
+        final rememberedAcc =
+            last?.accountId != null &&
                 accounts.any((a) => a.id == last!.accountId)
             ? last!.accountId
             : null;
         _accountId =
             rememberedAcc ?? (accounts.isNotEmpty ? accounts.first.id : null);
         _toAccountId = accounts.length > 1 ? accounts[1].id : null;
-        final preferredCat = recalledCategory ??
+        final preferredCat =
+            recalledCategory ??
             last?.categoryByType[_categoryKind] ??
             last?.categoryId;
-        _categoryId = preferredCat != null &&
-                cats.any((c) => c.id == preferredCat)
+        _categoryId =
+            preferredCat != null && cats.any((c) => c.id == preferredCat)
             ? preferredCat
             : (cats.isNotEmpty ? cats.first.id : null);
         _noteCtrl.text = widget.initialNote ?? '';
@@ -306,8 +317,8 @@ class _BookkeepingSheetState extends ConsumerState<BookkeepingSheet> {
         template.type == 'in'
             ? 'in'
             : template.type == 'transfer'
-                ? 'transfer'
-                : 'out',
+            ? 'transfer'
+            : 'out',
       );
       if (mounted) {
         setState(() {
@@ -373,8 +384,6 @@ class _BookkeepingSheetState extends ConsumerState<BookkeepingSheet> {
 
   int get _maxDecimals => currencyDecimals[_currency] ?? 2;
 
-
-
   void _onKey(String key) {
     setState(() {
       if (key == 'AC') {
@@ -406,7 +415,7 @@ class _BookkeepingSheetState extends ConsumerState<BookkeepingSheet> {
 
   bool get _amountHasOperator => amountExprHasOperator(_amountText);
 
-    Future<void> _promptCrossCurrency({bool keepOpen = false}) async {
+  Future<void> _promptCrossCurrency({bool keepOpen = false}) async {
     final fromCcy = _currency;
     final toCcy = _toCurrency;
     final major = _evalAmount(_amountText) ?? 0;
@@ -451,7 +460,9 @@ class _BookkeepingSheetState extends ConsumerState<BookkeepingSheet> {
                       ),
                       decoration: InputDecoration(
                         labelText: '\u8f6c\u5165\u91d1\u989d ($toCcy)',
-                        border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(14))),
+                        border: const OutlineInputBorder(
+                          borderRadius: BorderRadius.all(Radius.circular(14)),
+                        ),
                       ),
                     )
                   else
@@ -462,7 +473,9 @@ class _BookkeepingSheetState extends ConsumerState<BookkeepingSheet> {
                       ),
                       decoration: InputDecoration(
                         labelText: '1 $fromCcy = ? $toCcy',
-                        border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(14))),
+                        border: const OutlineInputBorder(
+                          borderRadius: BorderRadius.all(Radius.circular(14)),
+                        ),
                       ),
                     ),
                 ],
@@ -525,11 +538,17 @@ class _BookkeepingSheetState extends ConsumerState<BookkeepingSheet> {
 
     if (_type == 'transfer') {
       if (_toAccountId == null) {
-        showGlassSnackBar(context, '\u8bf7\u9009\u62e9\u8f6c\u5165\u8d44\u4ea7\u8d26\u6237');
+        showGlassSnackBar(
+          context,
+          '\u8bf7\u9009\u62e9\u8f6c\u5165\u8d44\u4ea7\u8d26\u6237',
+        );
         return;
       }
       if (_toAccountId == _accountId) {
-        showGlassSnackBar(context, '\u8f6c\u51fa\u4e0e\u8f6c\u5165\u8d44\u4ea7\u8d26\u6237\u4e0d\u80fd\u76f8\u540c',);
+        showGlassSnackBar(
+          context,
+          '\u8f6c\u51fa\u4e0e\u8f6c\u5165\u8d44\u4ea7\u8d26\u6237\u4e0d\u80fd\u76f8\u540c',
+        );
         return;
       }
       if (_isCrossCurrency && !skipCrossPrompt) {
@@ -557,7 +576,10 @@ class _BookkeepingSheetState extends ConsumerState<BookkeepingSheet> {
         if (_useToAmount || (double.tryParse(_toAmountText) ?? 0) > 0) {
           final toMajor = double.tryParse(_toAmountText) ?? 0;
           if (toMajor <= 0) {
-            showGlassSnackBar(context, '\u8bf7\u8f93\u5165\u5bf9\u65b9\u91d1\u989d');
+            showGlassSnackBar(
+              context,
+              '\u8bf7\u8f93\u5165\u5bf9\u65b9\u91d1\u989d',
+            );
             return;
           }
           toAmountMinor = toMinor(_toCurrency, toMajor);
@@ -565,7 +587,10 @@ class _BookkeepingSheetState extends ConsumerState<BookkeepingSheet> {
         } else {
           fxRate = double.tryParse(_fxRateText ?? '');
           if (fxRate == null || fxRate <= 0) {
-            showGlassSnackBar(context, '\u8bf7\u8f93\u5165\u6709\u6548\u6c47\u7387');
+            showGlassSnackBar(
+              context,
+              '\u8bf7\u8f93\u5165\u6709\u6548\u6c47\u7387',
+            );
             return;
           }
           toAmountMinor = toMinor(_toCurrency, major * fxRate);
@@ -654,7 +679,9 @@ class _BookkeepingSheetState extends ConsumerState<BookkeepingSheet> {
       // 记住这次的选择：下次「记一笔」直接沿用资产账户 / 分类。
       if (!mounted) return;
       if (_accountId != null && _categoryId != null) {
-        final byType = Map<String, String>.from(_lastChoice?.categoryByType ?? {});
+        final byType = Map<String, String>.from(
+          _lastChoice?.categoryByType ?? {},
+        );
         byType[_categoryKind] = _categoryId!;
         final choice = LastBookkeepingChoice(
           type: _type,
@@ -787,10 +814,9 @@ class _BookkeepingSheetState extends ConsumerState<BookkeepingSheet> {
   ) async {
     if (_ledgerId == null || _type == 'transfer') return null;
     if (!_rememberCategoryAccount && !_rememberCategoryNote) return null;
-    return ref.read(databaseProvider).lastFieldsForCategory(
-          ledgerId: _ledgerId!,
-          categoryId: categoryId,
-        );
+    return ref
+        .read(databaseProvider)
+        .lastFieldsForCategory(ledgerId: _ledgerId!, categoryId: categoryId);
   }
 
   Future<void> _applyCategoryMemory(String categoryId) async {
@@ -825,8 +851,9 @@ class _BookkeepingSheetState extends ConsumerState<BookkeepingSheet> {
       title: _type == 'transfer'
           ? (toAccount ? '选择转入资产账户' : '选择转出资产账户')
           : '选择资产账户',
-      ledgerNamesByAccountId:
-          _type == 'transfer' ? _ledgerNamesByAccountId : const {},
+      ledgerNamesByAccountId: _type == 'transfer'
+          ? _ledgerNamesByAccountId
+          : const {},
       preferredLedgerId: _ledgerId,
     );
     if (id == null || !mounted) return;
@@ -855,10 +882,10 @@ class _BookkeepingSheetState extends ConsumerState<BookkeepingSheet> {
     final label = major > 0
         ? formatMinor(_currency, toMinor(_currency, major))
         : (_noteCtrl.text.trim().isNotEmpty
-            ? '备注'
-            : (_tags.isNotEmpty
-                ? '标签'
-                : (_draftSubs.isNotEmpty ? '附加子交易' : '内容')));
+              ? '备注'
+              : (_tags.isNotEmpty
+                    ? '标签'
+                    : (_draftSubs.isNotEmpty ? '附加子交易' : '内容')));
     final ok = await showGlassDialog<bool>(
       context: context,
       builder: (ctx) => CentliGlassDialog(
@@ -905,9 +932,8 @@ class _BookkeepingSheetState extends ConsumerState<BookkeepingSheet> {
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
                 child: Text(
                   '附加子交易',
-                  style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                  style: Theme.of(ctx).textTheme.titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w700),
                 ),
               ),
               for (var i = 0; i < _draftSubs.length; i++)
@@ -922,10 +948,8 @@ class _BookkeepingSheetState extends ConsumerState<BookkeepingSheet> {
                   trailing: IconButton(
                     tooltip: '删除',
                     icon: const Icon(Icons.delete_outline),
-                    onPressed: () => Navigator.pop(
-                      ctx,
-                      _DraftSubAction.remove(i),
-                    ),
+                    onPressed: () =>
+                        Navigator.pop(ctx, _DraftSubAction.remove(i)),
                   ),
                   onTap: () => Navigator.pop(ctx, _DraftSubAction.edit(i)),
                 ),
@@ -941,16 +965,19 @@ class _BookkeepingSheetState extends ConsumerState<BookkeepingSheet> {
       );
       if (!mounted || action == null) return;
       if (action.kind == _DraftSubKind.remove) {
-        setState(() => _draftSubs = [
-              for (var i = 0; i < _draftSubs.length; i++)
-                if (i != action.index) _draftSubs[i],
-            ]);
+        setState(
+          () => _draftSubs = [
+            for (var i = 0; i < _draftSubs.length; i++)
+              if (i != action.index) _draftSubs[i],
+          ],
+        );
         return;
       }
       if (action.kind == _DraftSubKind.edit) {
         final current = _draftSubs[action.index!];
-        final types =
-            await ref.read(databaseProvider).loadSubTransactionTypes();
+        final types = await ref
+            .read(databaseProvider)
+            .loadSubTransactionTypes();
         if (!mounted) return;
         SubTransactionType? type;
         for (final t in types) {
@@ -1002,8 +1029,6 @@ class _BookkeepingSheetState extends ConsumerState<BookkeepingSheet> {
     }
   }
 
-
-
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -1022,341 +1047,359 @@ class _BookkeepingSheetState extends ConsumerState<BookkeepingSheet> {
         }
       },
       child: Padding(
-      padding: EdgeInsets.only(bottom: viewInsets),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: maxHeight),
-        child: _loading
-            ? const SizedBox(
-                height: 200,
-                child: Center(child: CircularProgressIndicator()),
-              )
-            : Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(
-                    fit: FlexFit.loose,
-                    child: SingleChildScrollView(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const SizedBox(height: 0),
-                          Builder(
-                            builder: (context) {
-                              final segs = <(String, String)>[
-                                ('out', '支出'),
-                                ('in', '收入'),
-                                ('transfer', '转账'),
-                              ];
-                              return Padding(
-                                key: const Key('bk_type_switcher'),
-                                padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-                                child: Row(
-                                  children: [
-                                    for (final entry in segs)
-                                      Expanded(
-                                        child: InkWell(
-                                          key: Key('bk_type_seg_${entry.$1}'),
-                                          onTap: () async {
-                                            setState(() {
-                                              _type = entry.$1;
-                                              if (entry.$1 == 'transfer') {
-                                                _draftSubs = [];
-                                              }
-                                            });
-                                            await _reloadCategories(
-                                              resetSelection: true,
-                                            );
-                                          },
-                                          child: Column(
-                                            children: [
-                                              Text(
-                                                entry.$2,
-                                                textAlign: TextAlign.center,
-                                                style: Theme.of(context)
-                                                    .textTheme
-                                                    .titleSmall
-                                                    ?.copyWith(
-                                                      fontWeight: _type == entry.$1
-                                                          ? FontWeight.w700
-                                                          : FontWeight.w500,
-                                                      color: _type == entry.$1
-                                                          ? scheme.primary
-                                                          : scheme.onSurfaceVariant,
-                                                    ),
-                                              ),
-                                              const SizedBox(height: CentliSpacing.item),
-                                              Container(
-                                                height: 2,
-                                                color: _type == entry.$1
-                                                    ? scheme.primary
-                                                    : Colors.transparent,
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              );
-                            },
-                          ),
-                          // Finch rhythm: compact amount (right), chips flush under.
-                          // Slightly more air under type switcher; tighter above chips.
-                          const SizedBox(height: CentliSpacing.item),
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 0, 18, 0),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                if (_amountHasOperator)
-                                  Padding(
-                                    padding: const EdgeInsets.only(bottom: 2),
-                                    child: Text(
-                                      _amountText,
-                                      textAlign: TextAlign.right,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .labelLarge
-                                          ?.copyWith(
-                                            color: scheme.onSurfaceVariant,
-                                            height: 1.0,
-                                          ),
-                                    ),
+        padding: EdgeInsets.only(bottom: viewInsets),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: maxHeight),
+          child: _loading
+              ? const SizedBox(
+                  height: 200,
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      fit: FlexFit.loose,
+                      child: SingleChildScrollView(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const SizedBox(height: 0),
+                            Builder(
+                              builder: (context) {
+                                final segs = <(String, String)>[
+                                  ('out', '支出'),
+                                  ('in', '收入'),
+                                  ('transfer', '转账'),
+                                ];
+                                return Padding(
+                                  key: const Key('bk_type_switcher'),
+                                  padding: const EdgeInsets.fromLTRB(
+                                    16,
+                                    4,
+                                    16,
+                                    0,
                                   ),
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.end,
-                                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                                  textBaseline: TextBaseline.alphabetic,
-                                  children: [
-                                    Text(
-                                      formatMinor(
-                                        _currency,
-                                        toMinor(
-                                          _currency,
-                                          _evalAmount(_amountText) ?? 0,
-                                        ),
-                                        hide: hide,
-                                      ),
-                                      textAlign: TextAlign.right,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .headlineMedium
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w700,
-                                            letterSpacing: -0.8,
-                                            height: 1.0,
-                                            fontSize: 26,
-                                          ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      _currency,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodySmall
-                                          ?.copyWith(
-                                            fontSize: 13,
-                                            color: scheme.onSurfaceVariant,
-                                          ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: CentliSpacing.dense),
-                          // Chips: time / category / account / tags（与改版前同排，不挤「更多」）
-                          Padding(
-                            key: const Key('bk_chips_row'),
-                            padding: const EdgeInsets.only(left: 16),
-                            child: _ChipScrollRow(
-                              children: [
-                                _MetaChip(
-                                  icon: Icons.schedule_rounded,
-                                  label: hide ? '**:**' : _happenAtLabel,
-                                  onTap: _pickHappenAt,
-                                ),
-                                Builder(
-                                  builder: (context) {
-                                    final cat = _categoryById(_categoryId);
-                                    return _MetaChip(
-                                      leading: cat == null
-                                          ? null
-                                          : CentliIconChip(
-                                              name: cat.name,
-                                              kind: cat.kind,
-                                              iconKey: cat.icon,
-                                              size: 16,
+                                  child: Row(
+                                    children: [
+                                      for (final entry in segs)
+                                        Expanded(
+                                          child: InkWell(
+                                            key: Key('bk_type_seg_${entry.$1}'),
+                                            onTap: () async {
+                                              setState(() {
+                                                _type = entry.$1;
+                                                if (entry.$1 == 'transfer') {
+                                                  _draftSubs = [];
+                                                }
+                                              });
+                                              await _reloadCategories(
+                                                resetSelection: true,
+                                              );
+                                            },
+                                            child: Column(
+                                              children: [
+                                                Text(
+                                                  entry.$2,
+                                                  textAlign: TextAlign.center,
+                                                  style: Theme.of(context)
+                                                      .textTheme
+                                                      .titleSmall
+                                                      ?.copyWith(
+                                                        fontWeight:
+                                                            _type == entry.$1
+                                                            ? FontWeight.w700
+                                                            : FontWeight.w500,
+                                                        color: _type == entry.$1
+                                                            ? scheme.primary
+                                                            : scheme
+                                                                  .onSurfaceVariant,
+                                                      ),
+                                                ),
+                                                const SizedBox(
+                                                  height: CentliSpacing.item,
+                                                ),
+                                                Container(
+                                                  height: 2,
+                                                  color: _type == entry.$1
+                                                      ? scheme.primary
+                                                      : Colors.transparent,
+                                                ),
+                                              ],
                                             ),
-                                      icon: cat == null
-                                          ? Icons.category_outlined
-                                          : null,
-                                      label: cat?.name ?? '分类',
-                                      onTap: _pickCategory,
-                                    );
-                                  },
-                                ),
-                                if (_type != 'transfer')
-                                  Builder(
-                                    builder: (context) {
-                                      final acc = _accountById(_accountId);
-                                      return _MetaChip(
-                                        leading: acc == null
-                                            ? null
-                                            : CentliIconChip(
-                                                name: acc.name,
-                                                kind: 'account',
-                                                iconKey: acc.icon,
-                                                size: 16,
-                                              ),
-                                        icon: acc == null
-                                            ? Icons
-                                                .account_balance_wallet_outlined
-                                            : null,
-                                        label: acc?.name ?? '资产账户',
-                                        onTap: () =>
-                                            _pickAccount(toAccount: false),
-                                      );
-                                    },
-                                  )
-                                else ...[
-                                  Builder(
-                                    builder: (context) {
-                                      final acc = _accountById(_accountId);
-                                      return _MetaChip(
-                                        leading: acc == null
-                                            ? null
-                                            : CentliIconChip(
-                                                name: acc.name,
-                                                kind: 'account',
-                                                iconKey: acc.icon,
-                                                size: 16,
-                                              ),
-                                        icon: Icons.south_west_rounded,
-                                        label: acc == null
-                                            ? '转出'
-                                            : '转出 · ${acc.name}',
-                                        onTap: () =>
-                                            _pickAccount(toAccount: false),
-                                      );
-                                    },
+                                          ),
+                                        ),
+                                    ],
                                   ),
-                                  Builder(
-                                    builder: (context) {
-                                      final acc = _accountById(_toAccountId);
-                                      return _MetaChip(
-                                        leading: acc == null
-                                            ? null
-                                            : CentliIconChip(
-                                                name: acc.name,
-                                                kind: 'account',
-                                                iconKey: acc.icon,
-                                                size: 16,
-                                              ),
-                                        icon: Icons.north_east_rounded,
-                                        label: acc == null
-                                            ? '转入'
-                                            : '转入 · ${acc.name}',
-                                        onTap: () =>
-                                            _pickAccount(toAccount: true),
-                                      );
-                                    },
+                                );
+                              },
+                            ),
+                            // Finch rhythm: compact amount (right), chips flush under.
+                            // Slightly more air under type switcher; tighter above chips.
+                            const SizedBox(height: CentliSpacing.item),
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 0, 18, 0),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  if (_amountHasOperator)
+                                    Padding(
+                                      padding: const EdgeInsets.only(bottom: 2),
+                                      child: Text(
+                                        _amountText,
+                                        textAlign: TextAlign.right,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelLarge
+                                            ?.copyWith(
+                                              color: scheme.onSurfaceVariant,
+                                              height: 1.0,
+                                            ),
+                                      ),
+                                    ),
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.end,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.baseline,
+                                    textBaseline: TextBaseline.alphabetic,
+                                    children: [
+                                      Text(
+                                        formatMinor(
+                                          _currency,
+                                          toMinor(
+                                            _currency,
+                                            _evalAmount(_amountText) ?? 0,
+                                          ),
+                                          hide: hide,
+                                        ),
+                                        textAlign: TextAlign.right,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .headlineMedium
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w700,
+                                              letterSpacing: -0.8,
+                                              height: 1.0,
+                                              fontSize: 26,
+                                            ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Text(
+                                        _currency,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall
+                                            ?.copyWith(
+                                              fontSize: 13,
+                                              color: scheme.onSurfaceVariant,
+                                            ),
+                                      ),
+                                    ],
                                   ),
                                 ],
-                                _MetaChip(
-                                  icon: Icons.sell_outlined,
-                                  label: _tags.isEmpty
-                                      ? '标签'
-                                      : (hide
-                                          ? '****'
-                                          : _tags.take(2).join(' · ')),
-                                  onTap: _editSheetTags,
-                                ),
-                                if (widget.existing == null &&
-                                    _type != 'transfer')
-                                  _MetaChip(
-                                    icon: Icons.account_tree_outlined,
-                                    label: _draftSubs.isEmpty
-                                        ? '附加'
-                                        : '附加 · ${_draftSubs.length}',
-                                    onTap: _editDraftSubs,
-                                  ),
-                              ],
+                              ),
                             ),
-                          ),
-                          if (_type == 'transfer' && _isCrossCurrency)
+                            const SizedBox(height: CentliSpacing.dense),
+                            // Chips: time / category / account / tags（与改版前同排，不挤「更多」）
                             Padding(
-                              padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
-                              child: Text(
-                                '跨币：保存时会询问对方金额/汇率',
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(color: scheme.onSurfaceVariant),
+                              key: const Key('bk_chips_row'),
+                              padding: const EdgeInsets.only(left: 16),
+                              child: _ChipScrollRow(
+                                children: [
+                                  _MetaChip(
+                                    icon: Icons.schedule_rounded,
+                                    label: hide ? '**:**' : _happenAtLabel,
+                                    onTap: _pickHappenAt,
+                                  ),
+                                  Builder(
+                                    builder: (context) {
+                                      final cat = _categoryById(_categoryId);
+                                      return _MetaChip(
+                                        leading: cat == null
+                                            ? null
+                                            : CentliIconChip(
+                                                name: cat.name,
+                                                kind: cat.kind,
+                                                iconKey: cat.icon,
+                                                size: 16,
+                                              ),
+                                        icon: cat == null
+                                            ? Icons.category_outlined
+                                            : null,
+                                        label: cat?.name ?? '分类',
+                                        onTap: _pickCategory,
+                                      );
+                                    },
+                                  ),
+                                  if (_type != 'transfer')
+                                    Builder(
+                                      builder: (context) {
+                                        final acc = _accountById(_accountId);
+                                        return _MetaChip(
+                                          leading: acc == null
+                                              ? null
+                                              : CentliIconChip(
+                                                  name: acc.name,
+                                                  kind: 'account',
+                                                  iconKey: acc.icon,
+                                                  size: 16,
+                                                ),
+                                          icon: acc == null
+                                              ? Icons
+                                                    .account_balance_wallet_outlined
+                                              : null,
+                                          label: acc?.name ?? '资产账户',
+                                          onTap: () =>
+                                              _pickAccount(toAccount: false),
+                                        );
+                                      },
+                                    )
+                                  else ...[
+                                    Builder(
+                                      builder: (context) {
+                                        final acc = _accountById(_accountId);
+                                        return _MetaChip(
+                                          leading: acc == null
+                                              ? null
+                                              : CentliIconChip(
+                                                  name: acc.name,
+                                                  kind: 'account',
+                                                  iconKey: acc.icon,
+                                                  size: 16,
+                                                ),
+                                          icon: Icons.south_west_rounded,
+                                          label: acc == null
+                                              ? '转出'
+                                              : '转出 · ${acc.name}',
+                                          onTap: () =>
+                                              _pickAccount(toAccount: false),
+                                        );
+                                      },
+                                    ),
+                                    Builder(
+                                      builder: (context) {
+                                        final acc = _accountById(_toAccountId);
+                                        return _MetaChip(
+                                          leading: acc == null
+                                              ? null
+                                              : CentliIconChip(
+                                                  name: acc.name,
+                                                  kind: 'account',
+                                                  iconKey: acc.icon,
+                                                  size: 16,
+                                                ),
+                                          icon: Icons.north_east_rounded,
+                                          label: acc == null
+                                              ? '转入'
+                                              : '转入 · ${acc.name}',
+                                          onTap: () =>
+                                              _pickAccount(toAccount: true),
+                                        );
+                                      },
+                                    ),
+                                  ],
+                                  _MetaChip(
+                                    icon: Icons.sell_outlined,
+                                    label: _tags.isEmpty
+                                        ? '标签'
+                                        : (hide
+                                              ? '****'
+                                              : _tags.take(2).join(' · ')),
+                                    onTap: _editSheetTags,
+                                  ),
+                                  if (widget.existing == null &&
+                                      _type != 'transfer')
+                                    _MetaChip(
+                                      icon: Icons.account_tree_outlined,
+                                      label: _draftSubs.isEmpty
+                                          ? '附加'
+                                          : '附加 · ${_draftSubs.length}',
+                                      onTap: _editDraftSubs,
+                                    ),
+                                ],
                               ),
                             ),
-                          const SizedBox(height: CentliSpacing.item),
-                          Padding(
-                            key: const Key('bk_note'),
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                            child: SizedBox(
-                              height: 46,
-                              child: TextField(
-                                controller: _noteCtrl,
-                                style: const TextStyle(fontSize: 13),
-                                decoration: InputDecoration(
-                                  hintText: '备注',
-                                  hintStyle: TextStyle(
-                                    fontSize: 13,
-                                    color: scheme.onSurfaceVariant,
-                                  ),
-                                  isDense: true,
-                                  prefixIcon: Icon(
-                                    Icons.edit_outlined,
-                                    size: 16,
-                                    color: scheme.onSurfaceVariant,
-                                  ),
-                                  filled: true,
-                                  fillColor: scheme.surface,
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 12,
-                                  ),
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(10),
-                                    borderSide: BorderSide(color: chipBorder),
-                                  ),
-                                  enabledBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(10),
-                                    borderSide: BorderSide(color: chipBorder),
-                                  ),
-                                  focusedBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(10),
-                                    borderSide:
-                                        BorderSide(color: scheme.primary),
+                            if (_type == 'transfer' && _isCrossCurrency)
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  6,
+                                  16,
+                                  0,
+                                ),
+                                child: Text(
+                                  '跨币：保存时会询问对方金额/汇率',
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(
+                                        color: scheme.onSurfaceVariant,
+                                      ),
+                                ),
+                              ),
+                            const SizedBox(height: CentliSpacing.item),
+                            Padding(
+                              key: const Key('bk_note'),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                              ),
+                              child: SizedBox(
+                                height: 46,
+                                child: TextField(
+                                  controller: _noteCtrl,
+                                  style: const TextStyle(fontSize: 13),
+                                  decoration: InputDecoration(
+                                    hintText: '备注',
+                                    hintStyle: TextStyle(
+                                      fontSize: 13,
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                    isDense: true,
+                                    prefixIcon: Icon(
+                                      Icons.edit_outlined,
+                                      size: 16,
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                    filled: true,
+                                    fillColor: scheme.surface,
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 12,
+                                    ),
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                      borderSide: BorderSide(color: chipBorder),
+                                    ),
+                                    enabledBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                      borderSide: BorderSide(color: chipBorder),
+                                    ),
+                                    focusedBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                      borderSide: BorderSide(
+                                        color: scheme.primary,
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
-                          ),
-                          const SizedBox(height: CentliSpacing.item),
-                        ],
+                            const SizedBox(height: CentliSpacing.item),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                  _Keypad(
-                    key: const Key('bk_keypad'),
-                    onKey: _onKey,
-                    onSubmit: _saving ? null : () => _save(),
-                    onLongSubmit: (_saving || widget.existing != null)
-                        ? null
-                        : () => _save(keepOpen: true),
-                  ),
-                  SizedBox(
-                    height: safeBottom > 0 ? safeBottom : 10,
-                  ),
-                ],
-              ),
+                    _Keypad(
+                      key: const Key('bk_keypad'),
+                      onKey: _onKey,
+                      onSubmit: _saving ? null : () => _save(),
+                      onLongSubmit: (_saving || widget.existing != null)
+                          ? null
+                          : () => _save(keepOpen: true),
+                    ),
+                    SizedBox(height: safeBottom > 0 ? safeBottom : 10),
+                  ],
+                ),
+        ),
       ),
-    ),
     );
   }
 }
@@ -1471,6 +1514,7 @@ class _Keypad extends StatelessWidget {
 
   static const _colFlex = [78, 78, 78, 86];
   static const double _gap = 7;
+
   /// Slightly shorter than prior 54 so the sheet breathes; still tappable.
   static const double _keyH = 50;
 
@@ -1535,10 +1579,7 @@ class _Keypad extends StatelessWidget {
       children: [
         for (var i = 0; i < row.length; i++) ...[
           if (i > 0) const SizedBox(width: _gap),
-          SizedBox(
-            width: widths[i],
-            child: _keyBtn(context, row[i]),
-          ),
+          SizedBox(width: widths[i], child: _keyBtn(context, row[i])),
         ],
       ],
     );
@@ -1550,19 +1591,16 @@ class _Keypad extends StatelessWidget {
     return Row(
       children: [
         SizedBox(
-          width: widths[0] + _gap + widths[1], // == flex sum of _colFlex[0] + _colFlex[1] plus gap
+          width:
+              widths[0] +
+              _gap +
+              widths[1], // == flex sum of _colFlex[0] + _colFlex[1] plus gap
           child: _keyBtn(context, '0'),
         ),
         const SizedBox(width: _gap),
-        SizedBox(
-          width: widths[2],
-          child: _keyBtn(context, '.'),
-        ),
+        SizedBox(width: widths[2], child: _keyBtn(context, '.')),
         const SizedBox(width: _gap),
-        SizedBox(
-          width: widths[3],
-          child: _keyBtn(context, '\u2713'),
-        ),
+        SizedBox(width: widths[3], child: _keyBtn(context, '\u2713')),
       ],
     );
   }

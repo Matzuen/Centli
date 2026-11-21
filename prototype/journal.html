@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Centli 厘记 · 生活账簿</title>
+  <link rel="icon" href="../logo/logo.png">
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./journal.css">
+  <script defer src="./journal.js"></script>
+  <script defer src="./app.js"></script>
+</head>
+<body class="journal-page">
+  <div class="phone journal" id="phone">
+    <div class="app journal-app">
+      <header class="topbar" id="topbar"></header>
+      <nav class="journal-nav" id="tabbar" aria-label="主导航"></nav>
+      <main class="view" id="main"></main>
+    </div>
+    <div class="backdrop" id="backdrop" aria-hidden="true"></div>
+    <div class="sheet" id="book-sheet" role="dialog" aria-label="记账" inert></div>
+    <div class="sheet" id="detail-sheet" role="dialog" aria-label="详情" inert></div>
+    <div class="modal" id="modal" role="dialog" aria-label="设置" inert></div>
+    <div class="toast" id="toast" role="status"></div>
+  </div>
+</body>
+</html>

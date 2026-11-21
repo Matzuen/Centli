@@ -49,6 +49,7 @@ class _AutoCapturePageState extends ConsumerState<AutoCapturePage>
   List<Ledger> _ledgers = const [];
   List<AssetType> _assetTypes = const [];
   List<DroppedNotification> _dropped = const [];
+  Map<String, dynamic> _captureDiagnostics = const {};
   String _aiTraceHint = '';
 
   @override
@@ -94,12 +95,13 @@ class _AutoCapturePageState extends ConsumerState<AutoCapturePage>
     _granted = status.permission;
     _listenerConnected = status.connected;
     _listenerConnecting =
-        status.phase == 'connecting' || (status.recovering && !status.connected);
+        status.phase == 'connecting' ||
+        (status.recovering && !status.connected);
     _listenerStatusMessage = status.message.isNotEmpty
         ? status.message
         : (_listenerConnected
-            ? '已连接'
-            : (_listenerConnecting ? '正在连接…' : '已断开'));
+              ? '已连接'
+              : (_listenerConnecting ? '正在连接…' : '已断开'));
   }
 
   Future<void> _refreshListenerStatusOnly() async {
@@ -128,6 +130,7 @@ class _AutoCapturePageState extends ConsumerState<AutoCapturePage>
     final ledgerIdF = db.currentLedgerId();
     final accountMapF = db.getCaptureAccountMap();
     final droppedF = NotificationCaptureStub.getDroppedNotifications();
+    final diagnosticsF = NotificationCaptureStub.getCaptureDiagnostics();
 
     final enabled = (await enabledF) == 'true';
     final granted = await grantedF;
@@ -141,6 +144,7 @@ class _AutoCapturePageState extends ConsumerState<AutoCapturePage>
     final ledgerId = await ledgerIdF;
     final accountMap = await accountMapF;
     final dropped = await droppedF;
+    final captureDiagnostics = await diagnosticsF;
 
     var pending = 0;
     if (ledgerId != null) {
@@ -170,8 +174,8 @@ class _AutoCapturePageState extends ConsumerState<AutoCapturePage>
     final latest = trace.isEmpty ? null : trace.first;
     final hint = latest == null
         ? (aiRules.isEmpty
-            ? '内置 v$version · 尚无 AI 反写，点进查看处理记录'
-            : '内置 v$version · AI 规则 ${aiRules.length} 条')
+              ? '内置 v$version · 尚无 AI 反写，点进查看处理记录'
+              : '内置 v$version · AI 规则 ${aiRules.length} 条')
         : 'AI 规则 ${aiRules.length} 条 · 最近：${latest.kindLabel}';
 
     if (!mounted) return;
@@ -184,13 +188,17 @@ class _AutoCapturePageState extends ConsumerState<AutoCapturePage>
           permission: granted,
           enabled: enabled,
           connected: connected,
-          recovering: listenerStatus.recovering ||
-              (granted && enabled && !connected && listenerStatus.phase == 'connecting'),
+          recovering:
+              listenerStatus.recovering ||
+              (granted &&
+                  enabled &&
+                  !connected &&
+                  listenerStatus.phase == 'connecting'),
           phase: listenerStatus.phase.isNotEmpty
               ? listenerStatus.phase
               : (granted && enabled && !connected
-                  ? 'connecting'
-                  : (connected ? 'connected' : 'disconnected')),
+                    ? 'connecting'
+                    : (connected ? 'connected' : 'disconnected')),
           reason: listenerStatus.reason,
           message: listenerStatus.message,
           changedAtMs: listenerStatus.changedAtMs,
@@ -209,6 +217,7 @@ class _AutoCapturePageState extends ConsumerState<AutoCapturePage>
       _ledgers = ledgers;
       _assetTypes = assetTypes;
       _dropped = dropped;
+      _captureDiagnostics = captureDiagnostics;
       _aiTraceHint = hint;
       _loading = false;
     });
@@ -338,9 +347,12 @@ class _AutoCapturePageState extends ConsumerState<AutoCapturePage>
         _listenerConnecting = false;
       });
       if (wantOn && mounted) {
-        showGlassSnackBar(context, batteryIgnored
-                  ? '已开启。清后台后仍会继续捕获（不显示常驻通知）。'
-                  : '已开启，但未关闭电池优化时，清后台后可能丢通知，请在系统里允许无限制。',);
+        showGlassSnackBar(
+          context,
+          batteryIgnored
+              ? '已开启。清后台后仍会继续捕获（不显示常驻通知）。'
+              : '已开启，但未关闭电池优化时，清后台后可能丢通知，请在系统里允许无限制。',
+        );
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -362,9 +374,7 @@ class _AutoCapturePageState extends ConsumerState<AutoCapturePage>
             enabled: status.enabled,
             connected: connected || status.connected,
             recovering: !(connected || status.connected) && status.recovering,
-            phase: (connected || status.connected)
-                ? 'connected'
-                : status.phase,
+            phase: (connected || status.connected) ? 'connected' : status.phase,
             reason: status.reason,
             message: (connected || status.connected)
                 ? '已连接'
@@ -405,9 +415,12 @@ class _AutoCapturePageState extends ConsumerState<AutoCapturePage>
         _resurrectScheduled = scheduled;
         _listenerConnected = connected;
       });
-      showGlassSnackBar(context, scheduled
-                ? '后台复活任务已安排（约 15 分钟一次，无常驻通知）'
-                : '未能安排：请确认已开启自动记账，并允许自启动/后台运行',);
+      showGlassSnackBar(
+        context,
+        scheduled
+            ? '后台复活任务已安排（约 15 分钟一次，无常驻通知）'
+            : '未能安排：请确认已开启自动记账，并允许自启动/后台运行',
+      );
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -426,7 +439,6 @@ class _AutoCapturePageState extends ConsumerState<AutoCapturePage>
       if (mounted) setState(() => _busy = false);
     }
   }
-
 
   String _cascadeLabelFor(String? accountId) {
     if (accountId == null) return '自动（按资产账户名）';
@@ -627,6 +639,16 @@ class _AutoCapturePageState extends ConsumerState<AutoCapturePage>
     return '${diff ~/ (24 * 60 * 60 * 1000)} 天前';
   }
 
+  String _captureDiagnosticsSummary() {
+    final count = _captureDiagnostics['callbackCount'] ?? 0;
+    final lastAt =
+        (_captureDiagnostics['lastCallbackAtMs'] as num?)?.toInt() ?? 0;
+    final last = _relTime(lastAt);
+    return last.isEmpty
+        ? '本机回调 $count 次 · 尚未收到通知回调'
+        : '本机回调 $count 次 · 最近 $last';
+  }
+
   Future<void> _joinWatch(DroppedNotification d) async {
     final db = ref.read(databaseProvider);
     NotiTemplateStore.bindDatabase(db);
@@ -648,51 +670,52 @@ class _AutoCapturePageState extends ConsumerState<AutoCapturePage>
 
   Widget _buildReadyChecklist(BuildContext context, ColorScheme scheme) {
     final listenOk = _granted && _listenerConnected;
-    final items = <({
-      String title,
-      String okHint,
-      String badHint,
-      bool ok,
-      VoidCallback? onFix,
-    })>[
-      (
-        title: '1. 通知使用权',
-        okHint: '已开启',
-        badHint: '未开启 · 去系统授权',
-        ok: _granted,
-        onFix: _busy ? null : _openPermission,
-      ),
-      (
-        title: '2. 发送通知',
-        okHint: '已允许（待确认提醒）',
-        badHint: '未允许 · 点此申请',
-        ok: _postNotificationsGranted,
-        onFix: _busy ? null : _requestPostNotifications,
-      ),
-      (
-        title: '3. 支付悬浮窗',
-        okHint: _overlayEnabled
-            ? '已授权 · 支付后弹出快速记账'
-            : '已授权 · 下方开关已关',
-        badHint: '需「显示在其他应用上层」；小米/OPPO/vivo/荣耀还要开「后台弹出界面」',
-        ok: _overlayGranted && _overlayEnabled,
-        onFix: _busy
-            ? null
-            : (_overlayGranted
-                ? () async {
-                    await NotificationCaptureStub.setOverlayEnabled(true);
-                    if (mounted) setState(() => _overlayEnabled = true);
-                  }
-                : _openOverlayPermission),
-      ),
-      (
-        title: '4. 电池优化',
-        okHint: '已忽略，利于后台捕获',
-        badHint: '建议设为「不优化」；荣耀 MagicOS 还需应用启动管理→手动管理→允许自启动/关联启动/后台活动',
-        ok: _batteryIgnored,
-        onFix: _busy ? null : _openBattery,
-      ),
-    ];
+    final items =
+        <
+          ({
+            String title,
+            String okHint,
+            String badHint,
+            bool ok,
+            VoidCallback? onFix,
+          })
+        >[
+          (
+            title: '1. 通知使用权',
+            okHint: '已开启',
+            badHint: '未开启 · 去系统授权',
+            ok: _granted,
+            onFix: _busy ? null : _openPermission,
+          ),
+          (
+            title: '2. 发送通知',
+            okHint: '已允许（待确认提醒）',
+            badHint: '未允许 · 点此申请',
+            ok: _postNotificationsGranted,
+            onFix: _busy ? null : _requestPostNotifications,
+          ),
+          (
+            title: '3. 支付悬浮窗',
+            okHint: _overlayEnabled ? '已授权 · 支付后弹出快速记账' : '已授权 · 下方开关已关',
+            badHint: '需「显示在其他应用上层」；小米/OPPO/vivo/荣耀还要开「后台弹出界面」',
+            ok: _overlayGranted && _overlayEnabled,
+            onFix: _busy
+                ? null
+                : (_overlayGranted
+                      ? () async {
+                          await NotificationCaptureStub.setOverlayEnabled(true);
+                          if (mounted) setState(() => _overlayEnabled = true);
+                        }
+                      : _openOverlayPermission),
+          ),
+          (
+            title: '4. 电池优化',
+            okHint: '已忽略，利于后台捕获',
+            badHint: '建议设为「不优化」；荣耀 MagicOS 还需应用启动管理→手动管理→允许自启动/关联启动/后台活动',
+            ok: _batteryIgnored,
+            onFix: _busy ? null : _openBattery,
+          ),
+        ];
     final readyCount = items.where((e) => e.ok).length + (listenOk ? 1 : 0);
     final total = items.length + 1;
 
@@ -722,16 +745,16 @@ class _AutoCapturePageState extends ConsumerState<AutoCapturePage>
               !_granted
                   ? '需先开通知使用权'
                   : (_listenerStatusMessage.isNotEmpty
-                      ? (_listenerConnected
-                          ? _listenerStatusMessage
-                          : (_listenerConnecting
+                        ? (_listenerConnected
                               ? _listenerStatusMessage
-                              : '$_listenerStatusMessage · 点此重连'))
-                      : (_listenerConnected
-                          ? '已连接'
-                          : (_listenerConnecting
-                              ? '正在连接…'
-                              : '已断开 · 点此重连'))),
+                              : (_listenerConnecting
+                                    ? _listenerStatusMessage
+                                    : '$_listenerStatusMessage · 点此重连'))
+                        : (_listenerConnected
+                              ? '已连接'
+                              : (_listenerConnecting
+                                    ? '正在连接…'
+                                    : '已断开 · 点此重连'))),
             ),
             trailing: (!_granted || _listenerConnected || _busy)
                 ? null
@@ -755,10 +778,7 @@ class _AutoCapturePageState extends ConsumerState<AutoCapturePage>
               subtitle: Text(item.ok ? item.okHint : item.badHint),
               trailing: item.ok
                   ? null
-                  : TextButton(
-                      onPressed: item.onFix,
-                      child: const Text('去设置'),
-                    ),
+                  : TextButton(onPressed: item.onFix, child: const Text('去设置')),
               onTap: item.ok ? null : item.onFix,
             ),
           const SizedBox(height: CentliSpacing.dense),
@@ -815,12 +835,12 @@ class _AutoCapturePageState extends ConsumerState<AutoCapturePage>
                           ? '当前平台不可用'
                           : (_granted
                                 ? (_enabled
-                                    ? (_listenerConnected
-                                        ? '已开启 · 已连接，支付通知进待确认或悬浮窗'
-                                        : (_listenerConnecting
-                                            ? '已开启 · 正在重连系统通知监听…'
-                                            : '已开启 · 监听已断开（未在收通知），请点下方重连'))
-                                    : '已关闭 · 不再监听支付通知')
+                                      ? (_listenerConnected
+                                            ? '已开启 · 已连接，支付通知进待确认或悬浮窗'
+                                            : (_listenerConnecting
+                                                  ? '已开启 · 正在重连系统通知监听…'
+                                                  : '已开启 · 监听已断开（未在收通知），请点下方重连'))
+                                      : '已关闭 · 不再监听支付通知')
                                 : '需先授予通知使用权'),
                     ),
                     value: switchOn,
@@ -867,8 +887,9 @@ class _AutoCapturePageState extends ConsumerState<AutoCapturePage>
                         ? null
                         : (!_overlayGranted
                               ? TextButton(
-                                  onPressed:
-                                      _busy ? null : _openOverlayPermission,
+                                  onPressed: _busy
+                                      ? null
+                                      : _openOverlayPermission,
                                   child: const Text('去开启'),
                                 )
                               : Switch(
@@ -876,8 +897,9 @@ class _AutoCapturePageState extends ConsumerState<AutoCapturePage>
                                   onChanged: _busy
                                       ? null
                                       : (v) async {
-                                          await NotificationCaptureStub
-                                              .setOverlayEnabled(v);
+                                          await NotificationCaptureStub.setOverlayEnabled(
+                                            v,
+                                          );
                                           if (mounted) {
                                             setState(() => _overlayEnabled = v);
                                           }
@@ -915,22 +937,22 @@ class _AutoCapturePageState extends ConsumerState<AutoCapturePage>
                       _resurrectScheduled
                           ? Icons.autorenew
                           : Icons.error_outline,
-                      color:
-                          _resurrectScheduled ? scheme.primary : scheme.error,
+                      color: _resurrectScheduled
+                          ? scheme.primary
+                          : scheme.error,
                     ),
                     title: const Text('后台复活任务'),
                     subtitle: Text(
                       !supported
                           ? '仅 Android 相关：用于被系统清理后补回监听'
                           : _resurrectScheduled
-                              ? '已安排（约 15 分钟一次，无常驻通知）'
-                              : '未安排 · 点右侧重新安排；仍无效请允许自启动/后台运行',
+                          ? '已安排（约 15 分钟一次，无常驻通知）'
+                          : '未安排 · 点右侧重新安排；仍无效请允许自启动/后台运行',
                     ),
                     trailing: supported
                         ? TextButton(
                             onPressed: _busy ? null : _rescheduleResurrect,
-                            child:
-                                Text(_resurrectScheduled ? '重新安排' : '立即安排'),
+                            child: Text(_resurrectScheduled ? '重新安排' : '立即安排'),
                           )
                         : null,
                   ),
@@ -990,16 +1012,14 @@ class _AutoCapturePageState extends ConsumerState<AutoCapturePage>
                                     _accountMap[def.hint] != null &&
                                             _accounts.any(
                                               (a) =>
-                                                  a.id ==
-                                                  _accountMap[def.hint],
+                                                  a.id == _accountMap[def.hint],
                                             )
                                         ? _accountMap[def.hint]
                                         : null,
                                   ),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style:
-                                      Theme.of(context).textTheme.bodyMedium,
+                                  style: Theme.of(context).textTheme.bodyMedium,
                                 ),
                               ),
                             ),
@@ -1011,6 +1031,21 @@ class _AutoCapturePageState extends ConsumerState<AutoCapturePage>
                   const SizedBox(height: CentliSpacing.section),
                 ],
                 const SizedBox(height: CentliSpacing.section),
+                if (NotificationCaptureStub.supported) ...[
+                  CentliSoftCard(
+                    child: ListTile(
+                      leading: const Icon(Icons.sensors_outlined),
+                      title: const Text('通知监听诊断'),
+                      subtitle: Text(_captureDiagnosticsSummary()),
+                      trailing: IconButton(
+                        tooltip: '刷新诊断',
+                        onPressed: () => _reload(soft: true),
+                        icon: const Icon(Icons.refresh),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: CentliSpacing.section),
+                ],
                 if (_dropped.isNotEmpty) ...[
                   CentliSoftCard(
                     child: Column(

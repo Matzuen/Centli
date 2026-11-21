@@ -54,7 +54,7 @@
                     android:paddingHorizontal="6dp"
                     android:paddingVertical="3dp"
                     android:text="来自通知"
-                    android:textColor="#FF6BB89A"
+                    android:textColor="#FF159D98"
                     android:textSize="10sp" />
 
                 <!-- 账本切换（点来源旁隐藏入口，保留能力） -->
@@ -271,7 +271,7 @@
                         android:paddingVertical="4dp"
                         android:paddingEnd="8dp"
                         android:text="‹ 返回"
-                        android:textColor="#FF8B84D6"
+                        android:textColor="#FF6D55D9"
                         android:textSize="12sp"
                         android:textStyle="bold"
                         android:visibility="gone" />
@@ -481,14 +481,14 @@
                     android:gravity="center"
                     android:paddingHorizontal="13dp"
                     android:text="忽略"
-                    android:textColor="#FF5B4B8A"
+                    android:textColor="#FF5944BC"
                     android:textSize="12sp" />
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="·"
-                    android:textColor="#668B84D6"
+                    android:textColor="#666D55D9"
                     android:textSize="11sp" />
 
                 <TextView
@@ -498,7 +498,7 @@
                     android:gravity="center"
                     android:paddingHorizontal="13dp"
                     android:text="稍后"
-                    android:textColor="#FF5B4B8A"
+                    android:textColor="#FF5944BC"
                     android:textSize="12sp" />
 
                 <TextView

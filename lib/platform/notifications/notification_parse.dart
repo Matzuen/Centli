@@ -37,6 +37,7 @@ class NotiTemplate {
   }
 
   final String id;
+
   /// Optional display name (user rules / UI). Falls back to [id].
   final String? name;
   final List<String> packages;
@@ -48,6 +49,7 @@ class NotiTemplate {
   final String? merchantRegex;
   final bool merchantFromTitle;
   final String? defaultAccountHint;
+
   /// Flow direction: `in` (income) or `out` (expense).
   final String direction;
 
@@ -117,20 +119,20 @@ class NotiTemplate {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        if (name != null) 'name': name,
-        'packages': packages,
-        'defaultCurrency': defaultCurrency,
-        'titleRegex': titleRegex,
-        'mustContainRegex': mustContainRegex,
-        'excludeTextRegex': excludeTextRegex,
-        'amountRegex': amountRegex,
-        'merchantRegex': merchantRegex,
-        'merchantFromTitle': merchantFromTitle,
-        'defaultAccountHint': defaultAccountHint,
-        'direction': direction,
-        'matchOn': matchOn,
-      };
+    'id': id,
+    if (name != null) 'name': name,
+    'packages': packages,
+    'defaultCurrency': defaultCurrency,
+    'titleRegex': titleRegex,
+    'mustContainRegex': mustContainRegex,
+    'excludeTextRegex': excludeTextRegex,
+    'amountRegex': amountRegex,
+    'merchantRegex': merchantRegex,
+    'merchantFromTitle': merchantFromTitle,
+    'defaultAccountHint': defaultAccountHint,
+    'direction': direction,
+    'matchOn': matchOn,
+  };
 
   NotiTemplate copyWith({
     String? id,
@@ -159,16 +161,20 @@ class NotiTemplate {
       packages: packages ?? this.packages,
       defaultCurrency: defaultCurrency ?? this.defaultCurrency,
       titleRegex: clearTitleRegex ? null : (titleRegex ?? this.titleRegex),
-      mustContainRegex:
-          clearMustContain ? null : (mustContainRegex ?? this.mustContainRegex),
-      excludeTextRegex:
-          clearExclude ? null : (excludeTextRegex ?? this.excludeTextRegex),
+      mustContainRegex: clearMustContain
+          ? null
+          : (mustContainRegex ?? this.mustContainRegex),
+      excludeTextRegex: clearExclude
+          ? null
+          : (excludeTextRegex ?? this.excludeTextRegex),
       amountRegex: amountRegex ?? this.amountRegex,
-      merchantRegex:
-          clearMerchantRegex ? null : (merchantRegex ?? this.merchantRegex),
+      merchantRegex: clearMerchantRegex
+          ? null
+          : (merchantRegex ?? this.merchantRegex),
       merchantFromTitle: merchantFromTitle ?? this.merchantFromTitle,
-      defaultAccountHint:
-          clearAccountHint ? null : (defaultAccountHint ?? this.defaultAccountHint),
+      defaultAccountHint: clearAccountHint
+          ? null
+          : (defaultAccountHint ?? this.defaultAccountHint),
       direction: normalizeDirection(direction ?? this.direction),
       matchOn: matchOn ?? this.matchOn,
     );
@@ -204,8 +210,8 @@ class RawNotification {
       pkg: m['pkg'] as String? ?? '',
       title: m['title'] as String? ?? '',
       text: m['text'] as String? ?? '',
-      whenMs: (m['when'] as num?)?.toInt() ??
-          DateTime.now().millisecondsSinceEpoch,
+      whenMs:
+          (m['when'] as num?)?.toInt() ?? DateTime.now().millisecondsSinceEpoch,
       key: m['key'] as String?,
     );
   }
@@ -221,6 +227,7 @@ class ParseResult {
     this.templateId,
     this.accountHint,
     this.direction = 'out',
+    this.directionCertain = true,
   });
 
   final int? amountMinor;
@@ -230,8 +237,12 @@ class ParseResult {
   final bool ok;
   final String? templateId;
   final String? accountHint;
+
   /// From matched [NotiTemplate.direction]; defaults to `'out'`.
   final String direction;
+
+  /// False when the notification does not say whether money is in or out.
+  final bool directionCertain;
 }
 
 /// Shared amount pattern: ¥/￥/$/€ + optional currency code, capture group 1 = number.
@@ -241,8 +252,7 @@ const kAmountRegex =
     r'(?:(?:USD|EUR|CNY|HKD|TWD|JPY)\s*|(?:¥|￥|\$|€))\s*([0-9]+(?:,[0-9]{3})*(?:\.[0-9]{1,2})?)';
 
 /// Fallback when no currency symbol: number + 元 (e.g. 还款12.54元).
-const kAmountRegexYuan =
-    r'([0-9]+(?:,[0-9]{3})*(?:\.[0-9]{1,2})?)\s*元';
+const kAmountRegexYuan = r'([0-9]+(?:,[0-9]{3})*(?:\.[0-9]{1,2})?)\s*元';
 
 /// 标题关键词（只看标题，正文不参与过滤）。
 ///
@@ -286,8 +296,7 @@ bool isRepaySignal({
     return false;
   }
   if (RegExp(r'还款|还清').hasMatch(t)) return true;
-  return RegExp(r'代扣').hasMatch(t) &&
-      RegExp(r'还款|花呗|借呗|信用购').hasMatch(body);
+  return RegExp(r'代扣').hasMatch(t) && RegExp(r'还款|花呗|借呗|信用购').hasMatch(body);
 }
 
 /// 标题门控：出现任一交易词即进入解析（正文不参与是否抓取）。
@@ -298,16 +307,13 @@ const kTitleCaptureWords =
 /// 命中标题门控后，用正文（不足再回退标题）判断 in / out。
 ///
 /// 优先级：退款/收款类 → 收入；还款/支付/发起转账 → 支出；默认支出。
-String inferCaptureDirection({
+String? inferCaptureDirectionHint({
   required String title,
   required String text,
-}) {
-  final fromBody = _directionHint(text);
-  if (fromBody != null) return fromBody;
-  final fromTitle = _directionHint(title);
-  if (fromTitle != null) return fromTitle;
-  return 'out';
-}
+}) => _directionHint(text) ?? _directionHint(title);
+
+String inferCaptureDirection({required String title, required String text}) =>
+    inferCaptureDirectionHint(title: title, text: text) ?? 'out';
 
 String? _directionHint(String s) {
   final t = s.trim();
@@ -317,77 +323,83 @@ String? _directionHint(String s) {
   }
   final income = RegExp(
     '$kTitleRefundWords|$kTitleReceiveWords|'
-    r'你领取了.+红包|转账成功|已转账|向你转账|转账给你|收到.+转账',
+    r'你领取了.+红包|对方已转账|对方已收款|向你转账|转账给你|收到.+转账',
   ).hasMatch(t);
-  final repay = RegExp(r'还款|还清').hasMatch(t) ||
-      (RegExp(r'代扣').hasMatch(t) &&
-          RegExp(r'还款|花呗|借呗|信用购').hasMatch(t));
-  final expense = RegExp(kTitlePayWords).hasMatch(t) ||
-      (RegExp(kTitleTransferWords).hasMatch(t) &&
-          !RegExp(r'转账成功|已转账|向你转账|转账给你').hasMatch(t));
-  // 同段既有退款/到账又有支付时：退款/收款优先（「退款到账」）。
+  final repay =
+      RegExp(r'还款|还清').hasMatch(t) ||
+      (RegExp(r'代扣').hasMatch(t) && RegExp(r'还款|花呗|借呗|信用购').hasMatch(t));
+  final outgoingTransfer = RegExp(
+    r'你(?:已)?(?:向.{0,12})?转账(?:给|至|到)|已向.{0,12}转账|你发起了.{0,12}转账|发起.{0,4}转账|转出',
+  ).hasMatch(t);
+  final genericPayment = RegExp(r'支付成功|付款成功|已付款|已支付|已扣款|消费成功|扣款成功').hasMatch(t);
+  final expense =
+      outgoingTransfer ||
+      repay ||
+      genericPayment ||
+      RegExp(r'付款|支付|消费|扣款|缴费|充值|买单|提现|汇款|支出').hasMatch(t);
+  if (income && outgoingTransfer) return null;
   if (income) return 'in';
-  if (repay || expense) return 'out';
+  if (expense) return 'out';
   return null;
 }
+
+bool isUnsettledNotificationStatus(String title, String text) => RegExp(
+  r'待支付|未支付|还未支付|支付失败|付款失败|扣款失败|交易失败|转账失败|退款失败|交易关闭|自动取消|'
+  r'(?:退款|转账|付款|交易).{0,4}(?:处理中|申请中|等待处理|尚未到账|未到账)',
+).hasMatch('$title $text');
 
 /// 内置规则（同时镜像到 assets/noti_templates.json）。
 ///
 /// v11：每 App **一条**门控规则——标题含交易词才抓；**收支由正文判定**
 ///（正文无方向词时回退标题；再没有则默认支出）。退款/还款仍靠词打标签。
 List<NotiTemplate> builtinNotiTemplates() => const [
-      NotiTemplate(
-        id: 'alipay_zh',
-        name: '支付宝',
-        packages: ['com.eg.android.AlipayGphone'],
-        mustContainRegex: kTitleCaptureWords,
-        excludeTextRegex:
-            r'验证码|登录|服务通知|生活号|待还|应还|请于|即将到期|还款提醒|账单提醒|账单日|还款日|会员积分|积分待领取|兑换权益|出行进阶卡|出行券|开通出行|退款规则|退款路径|城乡居民医保|医保缴费开始',
-        amountRegex: kAmountRegex,
-        merchantRegex: r'(?:向|给|商户|来自|从)\s*(.+?)(?:\s|$)',
-        defaultAccountHint: 'alipay',
-        // 仅作兜底；实际方向见 [inferCaptureDirection]。
-        direction: 'out',
-        matchOn: 'title',
-      ),
-      NotiTemplate(
-        id: 'wechat_zh',
-        name: '微信',
-        packages: ['com.tencent.mm'],
-        mustContainRegex: kTitleCaptureWords,
-        excludeTextRegex:
-            r'验证码|登录|朋友圈|会话|拍了拍|互动消息|新的朋友|'
-            r'待还|应还|请于|即将到期|还款提醒|账单提醒|账单日|还款日',
-        amountRegex: kAmountRegex,
-        merchantRegex: r'(.+?)(?:-微信支付|付款)',
-        merchantFromTitle: true,
-        defaultAccountHint: 'wechat',
-        direction: 'out',
-        matchOn: 'title',
-      ),
-      // 中行锁屏常见「您有1条消息 / 借记卡动账提醒」：看正文，勿只靠标题。
-      NotiTemplate(
-        id: 'boc_zh',
-        name: '中国银行',
-        packages: ['com.chinamworld.bocmbci'],
-        mustContainRegex:
-            r'动账|借记卡动账|入账|到账|支出|转账|消费|扣款|交易|收入',
-        excludeTextRegex: r'验证码|登录|营销|还款提醒|账单提醒|动态码|活动',
-        amountRegex: kAmountRegex,
-        direction: 'out',
-        matchOn: 'body',
-        defaultAccountHint: 'bank_boc',
-      ),
-    ];
+  NotiTemplate(
+    id: 'alipay_zh',
+    name: '支付宝',
+    packages: ['com.eg.android.AlipayGphone'],
+    mustContainRegex: kTitleCaptureWords,
+    excludeTextRegex: r'验证码|登录|服务通知|生活号|待还|应还|请于|即将到期|还款提醒|账单提醒|账单日|还款日|会员积分|积分待领取|兑换权益|出行进阶卡|出行券|开通出行|退款规则|退款路径|城乡居民医保|医保缴费开始',
+    amountRegex: kAmountRegex,
+    merchantRegex: r'(?:向|给|商户|来自|从)\s*(.+?)(?:\s|$)',
+    defaultAccountHint: 'alipay',
+    // 仅作兜底；实际方向见 [inferCaptureDirection]。
+    direction: 'out',
+    matchOn: 'title',
+  ),
+  NotiTemplate(
+    id: 'wechat_zh',
+    name: '微信',
+    packages: ['com.tencent.mm'],
+    mustContainRegex: kTitleCaptureWords,
+    excludeTextRegex:
+        r'验证码|登录|朋友圈|会话|拍了拍|互动消息|新的朋友|'
+        r'待还|应还|请于|即将到期|还款提醒|账单提醒|账单日|还款日',
+    amountRegex: kAmountRegex,
+    merchantRegex: r'(.+?)(?:-微信支付|付款)',
+    merchantFromTitle: true,
+    defaultAccountHint: 'wechat',
+    direction: 'out',
+    matchOn: 'title',
+  ),
+  // 中行锁屏常见「您有1条消息 / 借记卡动账提醒」：看正文，勿只靠标题。
+  NotiTemplate(
+    id: 'boc_zh',
+    name: '中国银行',
+    packages: ['com.chinamworld.bocmbci'],
+    mustContainRegex: r'动账|借记卡动账|入账|到账|支出|转账|消费|扣款|交易|收入',
+    excludeTextRegex: r'验证码|登录|营销|还款提醒|账单提醒|动态码|活动',
+    amountRegex: kAmountRegex,
+    direction: 'out',
+    matchOn: 'body',
+    defaultAccountHint: 'bank_boc',
+  ),
+];
+
 /// 通用壳标题（折叠摘要 / 锁屏「您有1条消息」），支付词往往只在正文。
 bool isGenericNotificationTitle(String title) {
   final t = title.trim();
   if (t.isEmpty) return true;
-  if (t == '支付宝' ||
-      t == '微信' ||
-      t == '微信支付' ||
-      t == '中国银行' ||
-      t == '中行') {
+  if (t == '支付宝' || t == '微信' || t == '微信支付' || t == '中国银行' || t == '中行') {
     return true;
   }
   if (t == '消息' || t == '通知' || t == '服务通知') return true;
@@ -407,11 +419,14 @@ ParseResult parseNotification(
   final matched = list
       .where(
         (t) =>
-            t.packages.contains(raw.pkg) &&
-            !(t.id.startsWith('distill_excl_')),
+            t.packages.contains(raw.pkg) && !(t.id.startsWith('distill_excl_')),
       )
       .toList();
   final when = DateTime.fromMillisecondsSinceEpoch(raw.whenMs, isUtc: false);
+
+  if (isUnsettledNotificationStatus(raw.title, raw.text)) {
+    return ParseResult(ok: false, happenAt: when, currency: 'CNY');
+  }
 
   for (final t in matched) {
     try {
@@ -427,7 +442,8 @@ ParseResult parseNotification(
           notiRegex(t.excludeTextRegex!).hasMatch(keywordText)) {
         continue;
       }
-      var gated = t.mustContainRegex == null ||
+      var gated =
+          t.mustContainRegex == null ||
           notiRegex(t.mustContainRegex!).hasMatch(keywordText);
       if (!gated &&
           t.matchesTitleOnly &&
@@ -455,19 +471,22 @@ ParseResult parseNotification(
       }
 
       // 标题门控 / 银行正文规则：优先用正文判收支；其余用模板方向。
-      final direction = (t.matchesTitleOnly || t.id == 'boc_zh')
-          ? inferCaptureDirection(title: raw.title, text: raw.text)
+      final inferDirection = t.matchesTitleOnly || t.id == 'boc_zh';
+      final directionHint = inferDirection
+          ? inferCaptureDirectionHint(title: raw.title, text: raw.text)
           : NotiTemplate.normalizeDirection(t.direction);
+      final direction = directionHint ?? 'out';
 
       return ParseResult(
         amountMinor: extracted?.minor,
         currency: extracted?.currency ?? t.defaultCurrency,
         merchant: merchant?.isEmpty == true ? null : merchant,
         happenAt: when,
-        ok: extracted != null,
+        ok: extracted != null && extracted.certain && directionHint != null,
         templateId: t.id,
         accountHint: t.defaultAccountHint,
         direction: direction,
+        directionCertain: directionHint != null,
       );
     } catch (_) {
       // Bad regex / rule - skip and try next template (R1-3 resilience).
@@ -478,8 +497,6 @@ ParseResult parseNotification(
   return ParseResult(ok: false, happenAt: when, currency: 'CNY');
 }
 
-
-
 /// Diagnostic result for the 「试一试」 UI.
 class ParseExplainResult {
   const ParseExplainResult({
@@ -489,6 +506,7 @@ class ParseExplainResult {
   });
 
   final ParseResult result;
+
   /// Short Chinese summary: matched / ignored reason.
   final String reason;
   final List<String> steps;
@@ -508,6 +526,14 @@ ParseExplainResult explainNotificationParse(
       result: ParseResult(ok: false, happenAt: when, currency: 'CNY'),
       reason: '标题与正文均为空',
       steps: const ['输入为空'],
+    );
+  }
+
+  if (isUnsettledNotificationStatus(raw.title, raw.text)) {
+    return ParseExplainResult(
+      result: ParseResult(ok: false, happenAt: when, currency: 'CNY'),
+      reason: '交易尚未完成或已失败，已忽略',
+      steps: const ['命中未完成 / 失败状态词'],
     );
   }
 
@@ -543,8 +569,7 @@ ParseExplainResult explainNotificationParse(
       steps.add('「$label」$where未命中排除关键词（继续）');
       continue;
     }
-    if (t.titleRegex != null &&
-        !notiRegex(t.titleRegex!).hasMatch(raw.title)) {
+    if (t.titleRegex != null && !notiRegex(t.titleRegex!).hasMatch(raw.title)) {
       steps.add('「$label」标题未匹配 titleRegex');
       continue;
     }
@@ -556,7 +581,8 @@ ParseExplainResult explainNotificationParse(
       steps.add('「$label」$where命中排除词 excludeTextRegex');
       continue;
     }
-    var gated = t.mustContainRegex == null ||
+    var gated =
+        t.mustContainRegex == null ||
         notiRegex(t.mustContainRegex!).hasMatch(keywordText);
     if (!gated &&
         t.matchesTitleOnly &&
@@ -591,25 +617,34 @@ ParseExplainResult explainNotificationParse(
       if (m != null) merchant = (m.group(1) ?? '').trim();
     }
 
-    final direction = (t.matchesTitleOnly || t.id == 'boc_zh')
-        ? inferCaptureDirection(title: raw.title, text: raw.text)
+    final inferDirection = t.matchesTitleOnly || t.id == 'boc_zh';
+    final directionHint = inferDirection
+        ? inferCaptureDirectionHint(title: raw.title, text: raw.text)
         : NotiTemplate.normalizeDirection(t.direction);
+    final direction = directionHint ?? 'out';
     final result = ParseResult(
       amountMinor: extracted?.minor,
       currency: extracted?.currency ?? t.defaultCurrency,
       merchant: merchant?.isEmpty == true ? null : merchant,
       happenAt: when,
-      ok: extracted != null,
+      ok: extracted != null && extracted.certain && directionHint != null,
       templateId: t.id,
       accountHint: t.defaultAccountHint,
       direction: direction,
+      directionCertain: directionHint != null,
     );
     steps.add('命中「$label」(${t.id})');
     if (t.matchesTitleOnly) {
-      steps.add('收支由正文判定 → $direction（正文无词时回退标题）');
+      steps.add(
+        directionHint == null ? '收支方向不明确 → 需要核对' : '收支由通知内容判定 → $direction',
+      );
     }
     final reason = extracted == null
-        ? '已匹配规则，但未解析出金额'
+        ? '已匹配规则，但未解析出唯一金额'
+        : !extracted.certain
+        ? '通知中有多个金额，无法确认实际交易金额'
+        : directionHint == null
+        ? '无法确认收支方向，需要核对'
         : '解析成功';
     return ParseExplainResult(result: result, reason: reason, steps: steps);
   }
@@ -623,9 +658,14 @@ ParseExplainResult explainNotificationParse(
 }
 
 class _ExtractedAmount {
-  const _ExtractedAmount({required this.minor, required this.currency});
+  const _ExtractedAmount({
+    required this.minor,
+    required this.currency,
+    this.certain = true,
+  });
   final int minor;
   final String currency;
+  final bool certain;
 }
 
 /// Detect currency from symbol / code near the matched amount (P1: $/€).
@@ -675,7 +715,10 @@ _ExtractedAmount? _extractAmount(
   String amountRegex,
   String defaultCcy,
 ) {
-  _ExtractedAmount? fromRegex(String pattern) {
+  final candidates =
+      <({int start, int end, int minor, String currency, int score})>[];
+
+  void collect(String pattern) {
     final re = RegExp(pattern);
     for (final m in re.allMatches(body)) {
       // Skip date fragments like 10月 / 15日 even if somehow matched.
@@ -688,13 +731,92 @@ _ExtractedAmount? _extractAmount(
       final major = double.tryParse(raw);
       if (major == null) continue;
       final ccy = detectCurrencyNearMatch(body, m, defaultCcy);
-      return _ExtractedAmount(minor: toMinor(ccy, major), currency: ccy);
+      candidates.add((
+        start: m.start,
+        end: m.end,
+        minor: toMinor(ccy, major),
+        currency: ccy,
+        score: 0,
+      ));
     }
-    return null;
   }
 
-  // Primary template regex first; yuan-suffix only as fallback (T0B-4).
-  return fromRegex(amountRegex) ?? fromRegex(kAmountRegexYuan);
+  collect(amountRegex);
+  collect(kAmountRegexYuan);
+  if (candidates.isEmpty) return null;
+
+  candidates.sort((a, b) => a.start.compareTo(b.start));
+  final unique =
+      <({int start, int end, int minor, String currency, int score})>[];
+  for (final candidate in candidates) {
+    if (unique.any((item) => item.start == candidate.start)) continue;
+    unique.add(candidate);
+  }
+
+  // Interpret each amount against the text since the previous amount. A broad
+  // sliding window lets a later "实付" label incorrectly bless an earlier
+  // discount or balance value.
+  final ranked =
+      <({int start, int end, int minor, String currency, int score})>[];
+  var previousEnd = 0;
+  for (final candidate in unique) {
+    final context = body.substring(previousEnd, candidate.start);
+    final labels = RegExp(
+      r'本次支付|本次付款|实际支付|实际付款|实际扣款|实付金额|实付款|实付|支付金额|付款金额|扣款金额|消费金额|转账金额|收款金额|退款金额|到账金额|收入金额|支出金额|已付款|已支付|已扣款|付款成功|支付成功',
+    ).allMatches(context).toList(growable: false);
+    final label = labels.isEmpty ? null : labels.last.group(0);
+    final excluded = RegExp(r'余额|原价|优惠|立减|省下|应付|商品总价|商品金额|积分|返现')
+        .hasMatch(context);
+    final score = excluded && label == null
+        ? -4
+        : switch (label) {
+            '本次支付' ||
+            '本次付款' ||
+            '实际支付' ||
+            '实际付款' ||
+            '实际扣款' ||
+            '实付金额' ||
+            '实付款' ||
+            '实付' ||
+            '支付金额' ||
+            '付款金额' ||
+            '扣款金额' ||
+            '消费金额' ||
+            '转账金额' ||
+            '收款金额' ||
+            '退款金额' ||
+            '到账金额' ||
+            '收入金额' ||
+            '支出金额' => 8,
+            '已付款' || '已支付' || '已扣款' || '付款成功' || '支付成功' => 4,
+            _ => excluded ? -4 : 0,
+          };
+    ranked.add((
+      start: candidate.start,
+      end: candidate.end,
+      minor: candidate.minor,
+      currency: candidate.currency,
+      score: score,
+    ));
+    previousEnd = candidate.end;
+  }
+
+  ranked.sort((a, b) {
+    final byScore = b.score.compareTo(a.score);
+    return byScore != 0 ? byScore : a.start.compareTo(b.start);
+  });
+  final best = ranked.first;
+  final equallyRanked = ranked.where(
+    (candidate) => candidate.score == best.score,
+  );
+  final ambiguous =
+      equallyRanked.map((candidate) => candidate.minor).toSet().length > 1;
+  if (best.score < 0) return null;
+  return _ExtractedAmount(
+    minor: best.minor,
+    currency: best.currency,
+    certain: !ambiguous,
+  );
 }
 
 String dedupeKey(RawNotification raw, ParseResult r) {
@@ -745,17 +867,9 @@ String? defaultAccountNameForPkg(String pkg, {String? hint}) {
 
 /// Known capture apps for mapping UI (hint → display + packages).
 const List<({String hint, String label, List<String> packages})>
-    kCaptureAppDefs = [
-  (
-    hint: 'alipay',
-    label: '支付宝',
-    packages: ['com.eg.android.AlipayGphone'],
-  ),
-  (
-    hint: 'wechat',
-    label: '微信',
-    packages: ['com.tencent.mm'],
-  ),
+kCaptureAppDefs = [
+  (hint: 'alipay', label: '支付宝', packages: ['com.eg.android.AlipayGphone']),
+  (hint: 'wechat', label: '微信', packages: ['com.tencent.mm']),
 ];
 
 String captureHintForPkg(String pkg) {
@@ -850,7 +964,6 @@ Future<int> seedSamplePendingCaptures({
   return added;
 }
 
-
 // ---------------------------------------------------------------------------
 // Manual intake (share / OCR / clipboard / URL scheme)
 // Slightly looser than NotificationListener: user explicitly chose the content.
@@ -937,8 +1050,7 @@ ParseResult parseManualCaptureText(
     return ParseResult(ok: false, happenAt: when, currency: 'CNY');
   }
   if (!hasKeyword && hasAmount) {
-    final hasMoneyMark =
-        RegExp(r'¥|￥|\$|€|USD|CNY|金额|元').hasMatch(body);
+    final hasMoneyMark = RegExp(r'¥|￥|\$|€|USD|CNY|金额|元').hasMatch(body);
     if (!hasMoneyMark) {
       return ParseResult(ok: false, happenAt: when, currency: 'CNY');
     }

@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -322,17 +323,13 @@ class _HomePageState extends ConsumerState<HomePage> {
       final warnLedgerId = homeLedger.id;
       final warnBase = homeLedger.baseCurrency;
       ref.listen<AsyncValue<MonthBudgetProgress>>(
-        _homeBudgetProgressProvider(
-          (ledgerId: warnLedgerId, base: warnBase),
-        ),
+        _homeBudgetProgressProvider((ledgerId: warnLedgerId, base: warnBase)),
         (prev, next) {
           final p = next.valueOrNull;
           if (p == null) return;
           unawaited(
-            BudgetWarnService(db: ref.read(databaseProvider)).evaluate(
-              ledgerId: warnLedgerId,
-              progress: p,
-            ),
+            BudgetWarnService(db: ref.read(databaseProvider))
+                .evaluate(ledgerId: warnLedgerId, progress: p),
           );
         },
       );
@@ -344,131 +341,132 @@ class _HomePageState extends ConsumerState<HomePage> {
         if (!didPop && _selectingTxns) _exitTxnSelect();
       },
       child: CentliGradientScaffold(
-      body: SafeArea(
-        bottom: false,
-        child: ledgerAsync.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => CentliErrorState(error: e, compact: true),
-          data: (ledger) {
-            if (ledger == null) {
-              return const Center(child: Text('尚未初始化记账本'));
-            }
-            final ledgerId = ledger.id;
-            final base = ledger.baseCurrency;
-            final args = (
-              ledgerId: ledgerId,
-              key: range.key,
-              startMs: range.startMs,
-              endMs: range.endMs,
-            );
-            final baseArgs = (
-              ledgerId: ledgerId,
-              key: range.key,
-              startMs: range.startMs,
-              endMs: range.endMs,
-              base: base,
-            );
-            final recent = ref.watch(_rangeTxProvider(args));
-            final nw = ref.watch(
-              _netWorthHomeProvider((ledgerId: ledgerId, base: base)),
-            );
-            final homeAccounts =
-                ref.watch(_homeAccountsProvider(ledgerId)).valueOrNull ??
-                const <Account>[];
-            final homeBalances =
-                ref.watch(_homeBalancesProvider(ledgerId)).valueOrNull ??
-                const <String, int>{};
-            final fxBook = ref.watch(fxBookProvider).valueOrNull;
-            final alSplit = fxBook == null
-                ? null
-                : assetLiabilityInBase(
-                    accounts: [
-                      for (final a in homeAccounts)
-                        (
-                          currency: a.currency,
-                          balanceMinor:
-                              homeBalances[a.id] ?? a.openingBalanceMinor,
-                        ),
-                    ],
-                    book: fxBook,
-                    baseCurrency: base,
-                    onDay: FxBook.todayLocal(),
-                  );
-            final expenseSeries = ref.watch(_dailyExpenseProvider(baseArgs));
-            final incomeSeries = ref.watch(_dailyIncomeProvider(baseArgs));
-            final nowLocal = DateTime.now();
-            final calMonth =
-                _calendarMonth ?? DateTime(nowLocal.year, nowLocal.month);
-            final calRange = DateRangeWindow.forMonth(
-              calMonth.year,
-              calMonth.month,
-            );
-            final calArgs = (
-              ledgerId: ledgerId,
-              key: calRange.key,
-              startMs: calRange.startMs,
-              endMs: calRange.endMs,
-            );
-            final calBaseArgs = (
-              ledgerId: ledgerId,
-              key: calRange.key,
-              startMs: calRange.startMs,
-              endMs: calRange.endMs,
-              base: base,
-            );
-            // 概览模式不订阅日历月的流水，避免和所选区间各扫一遍。
-            final calExpenseSeries = _mode == 1
-                ? ref.watch(_dailyExpenseProvider(calBaseArgs))
-                : AsyncValue<List<({DateTime dayLocal, int totalMinor})>>.data(
-                    const [],
-                  );
-            final calIncomeSeries = _mode == 1
-                ? ref.watch(_dailyIncomeProvider(calBaseArgs))
-                : AsyncValue<List<({DateTime dayLocal, int totalMinor})>>.data(
-                    const [],
-                  );
-            final calRecent = _mode == 1
-                ? ref.watch(_rangeTxProvider(calArgs))
-                : const AsyncValue<List<Transaction>>.data([]);
-            final lifetime = ref.watch(
-              _lifetimeTotalsProvider((ledgerId: ledgerId, base: base)),
-            );
-            final nowMonth = DateRangeWindow.forMonth(
-              nowLocal.year,
-              nowLocal.month,
-            );
-            final monthSummary = ref.watch(
-              _rangeBaseProvider((
+        body: SafeArea(
+          bottom: false,
+          child: ledgerAsync.when(
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (e, _) => CentliErrorState(error: e, compact: true),
+            data: (ledger) {
+              if (ledger == null) {
+                return const Center(child: Text('尚未初始化记账本'));
+              }
+              final ledgerId = ledger.id;
+              final base = ledger.baseCurrency;
+              final args = (
                 ledgerId: ledgerId,
-                key: nowMonth.key,
-                startMs: nowMonth.startMs,
-                endMs: nowMonth.endMs,
+                key: range.key,
+                startMs: range.startMs,
+                endMs: range.endMs,
+              );
+              final baseArgs = (
+                ledgerId: ledgerId,
+                key: range.key,
+                startMs: range.startMs,
+                endMs: range.endMs,
                 base: base,
-              )),
-            );
+              );
+              final recent = ref.watch(_rangeTxProvider(args));
+              final nw = ref.watch(
+                _netWorthHomeProvider((ledgerId: ledgerId, base: base)),
+              );
+              final homeAccounts =
+                  ref.watch(_homeAccountsProvider(ledgerId)).valueOrNull ??
+                  const <Account>[];
+              final homeBalances =
+                  ref.watch(_homeBalancesProvider(ledgerId)).valueOrNull ??
+                  const <String, int>{};
+              final fxBook = ref.watch(fxBookProvider).valueOrNull;
+              final alSplit = fxBook == null
+                  ? null
+                  : assetLiabilityInBase(
+                      accounts: [
+                        for (final a in homeAccounts)
+                          (
+                            currency: a.currency,
+                            balanceMinor:
+                                homeBalances[a.id] ?? a.openingBalanceMinor,
+                          ),
+                      ],
+                      book: fxBook,
+                      baseCurrency: base,
+                      onDay: FxBook.todayLocal(),
+                    );
+              final expenseSeries = ref.watch(_dailyExpenseProvider(baseArgs));
+              final incomeSeries = ref.watch(_dailyIncomeProvider(baseArgs));
+              final nowLocal = DateTime.now();
+              final calMonth =
+                  _calendarMonth ?? DateTime(nowLocal.year, nowLocal.month);
+              final calRange = DateRangeWindow.forMonth(
+                calMonth.year,
+                calMonth.month,
+              );
+              final calArgs = (
+                ledgerId: ledgerId,
+                key: calRange.key,
+                startMs: calRange.startMs,
+                endMs: calRange.endMs,
+              );
+              final calBaseArgs = (
+                ledgerId: ledgerId,
+                key: calRange.key,
+                startMs: calRange.startMs,
+                endMs: calRange.endMs,
+                base: base,
+              );
+              // 概览模式不订阅日历月的流水，避免和所选区间各扫一遍。
+              final calExpenseSeries = _mode == 1
+                  ? ref.watch(_dailyExpenseProvider(calBaseArgs))
+                  : AsyncValue<
+                      List<({DateTime dayLocal, int totalMinor})>
+                    >.data(const []);
+              final calIncomeSeries = _mode == 1
+                  ? ref.watch(_dailyIncomeProvider(calBaseArgs))
+                  : AsyncValue<
+                      List<({DateTime dayLocal, int totalMinor})>
+                    >.data(const []);
+              final calRecent = _mode == 1
+                  ? ref.watch(_rangeTxProvider(calArgs))
+                  : const AsyncValue<List<Transaction>>.data([]);
+              final lifetime = ref.watch(
+                _lifetimeTotalsProvider((ledgerId: ledgerId, base: base)),
+              );
+              final nowMonth = DateRangeWindow.forMonth(
+                nowLocal.year,
+                nowLocal.month,
+              );
+              final monthSummary = ref.watch(
+                _rangeBaseProvider((
+                  ledgerId: ledgerId,
+                  key: nowMonth.key,
+                  startMs: nowMonth.startMs,
+                  endMs: nowMonth.endMs,
+                  base: base,
+                )),
+              );
 
-            // 待确认 / 解析失败：都为 0 时整块（含间距）不渲染，
-            // 保证概览卡→图表与图表→账单的间距完全一致。
-            final pendingOk =
-                ref.watch(_homePendingOkProvider(ledgerId)).valueOrNull ??
-                const <PendingCapture>[];
-            final parseFailedCount =
-                ref
-                    .watch(_homeParseFailedCountProvider(ledgerId))
-                    .valueOrNull ??
-                0;
-            final pendingCount =
-                ref.watch(pendingCountProvider(ledgerId)).valueOrNull ?? 0;
-            final budgetProgress = ref.watch(
-              _homeBudgetProgressProvider((ledgerId: ledgerId, base: base)),
-            );
-            final showBudget =
-                ref.watch(homeShowBudgetCardProvider).valueOrNull ?? true;
-            final ledgers =
-                ref.watch(_ledgersListProvider).valueOrNull ?? const <Ledger>[];
+              // 待确认 / 解析失败：都为 0 时整块（含间距）不渲染，
+              // 保证概览卡→图表与图表→账单的间距完全一致。
+              final pendingOk =
+                  ref.watch(_homePendingOkProvider(ledgerId)).valueOrNull ??
+                  const <PendingCapture>[];
+              final parseFailedCount =
+                  ref
+                      .watch(_homeParseFailedCountProvider(ledgerId))
+                      .valueOrNull ??
+                  0;
+              final pendingCount =
+                  ref.watch(pendingCountProvider(ledgerId)).valueOrNull ?? 0;
+              final budgetProgress = ref.watch(
+                _homeBudgetProgressProvider((ledgerId: ledgerId, base: base)),
+              );
+              final showBudget =
+                  ref.watch(homeShowBudgetCardProvider).valueOrNull ?? true;
+              final ledgers =
+                  ref.watch(_ledgersListProvider).valueOrNull ??
+                  const <Ledger>[];
 
-            return Column(
-              children: [
+              return Column(
+                children: [
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
                     child: Row(
@@ -544,360 +542,418 @@ class _HomePageState extends ConsumerState<HomePage> {
                       ],
                     ),
                   ),
-                Padding(
-                  // 底部留白收窄：净资产卡片稍微上移。
-                  padding: const EdgeInsets.fromLTRB(
-                    CentliSpacing.pageH,
-                    CentliSpacing.item,
-                    CentliSpacing.pageH,
-                    CentliSpacing.dense,
-                  ),
-                  child: Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      color: scheme.surfaceContainerHighest.withValues(
-                        alpha: 0.55,
-                      ),
-                      borderRadius: BorderRadius.circular(22),
+                  Padding(
+                    // 底部留白收窄：净资产卡片稍微上移。
+                    padding: const EdgeInsets.fromLTRB(
+                      CentliSpacing.pageH,
+                      CentliSpacing.item,
+                      CentliSpacing.pageH,
+                      CentliSpacing.dense,
                     ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: _ModeTab(
-                            label: '概览',
-                            selected: _mode == 0,
-                            onTap: () => setState(() {
-                              _mode = 0;
-                              _selectingTxns = false;
-                              _selectedTxnIds.clear();
-                            }),
-                          ),
+                    child: Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainerHighest.withValues(
+                          alpha: 0.55,
                         ),
-                        Expanded(
-                          child: _ModeTab(
-                            label: '日历',
-                            selected: _mode == 1,
-                            onTap: () {
-                              final now = DateTime.now();
-                              setState(() {
-                                _mode = 1;
-                                _calendarDay = null;
-                                _calendarMonth ??= DateTime(
-                                  now.year,
-                                  now.month,
-                                );
+                        borderRadius: BorderRadius.circular(22),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: _ModeTab(
+                              label: '概览',
+                              selected: _mode == 0,
+                              onTap: () => setState(() {
+                                _mode = 0;
                                 _selectingTxns = false;
                                 _selectedTxnIds.clear();
-                              });
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: RefreshIndicator(
-                    onRefresh: () async {
-                      // 先推 Drift / tick，再 invalidate，否则 native 已写入的流水仍读旧快照。
-                      notifyExternalSqliteWrite(
-                        ref.read(databaseProvider),
-                        ref.read(pendingExternalWriteTickProvider.notifier),
-                      );
-                      ref.invalidate(
-                        _rangeTxProvider((
-                          ledgerId: ledgerId,
-                          key: range.key,
-                          startMs: range.startMs,
-                          endMs: range.endMs,
-                        )),
-                      );
-                      ref.invalidate(_rangeBaseProvider(baseArgs));
-                      ref.invalidate(_dailyExpenseProvider(baseArgs));
-                      ref.invalidate(_dailyIncomeProvider(baseArgs));
-                      ref.invalidate(currentLedgerProvider);
-                      ref.invalidate(
-                        _netWorthHomeProvider((ledgerId: ledgerId, base: base)),
-                      );
-                      ref.invalidate(
-                        _lifetimeTotalsProvider((
-                          ledgerId: ledgerId,
-                          base: base,
-                        )),
-                      );
-                      ref.invalidate(_homeBalancesProvider(ledgerId));
-                      ref.invalidate(_homePendingOkProvider(ledgerId));
-                      await Future<void>.delayed(
-                        const Duration(milliseconds: 50),
-                      );
-                    },
-                    child: ListView(
-                      key: ValueKey(_mode),
-                      padding: const EdgeInsets.fromLTRB(
-                        CentliSpacing.pageH,
-                        0,
-                        CentliSpacing.pageH,
-                        CentliSpacing.pageBottomNav,
-                      ),
-                      children: [
-                        if (_mode == 0) ...[
-                          _LedgerSummaryCard(
-                            ledgerName: ledger.name,
-                            base: base,
-                            hide: hide,
-                            // 不开资产锁就不显示眼睛：没东西可藏。
-                            showAmountEye: lockOn,
-                            onToggleAmountVisibility: () =>
-                                _toggleHomeAmountVisibility(
-                                  context,
-                                  ref,
-                                  currentlyHidden: hide,
-                                ),
-                            netWorth: nw,
-                            assetLiability: alSplit,
-                            lifetime: lifetime,
-                            monthSummary: monthSummary,
-                            budgetProgress: budgetProgress,
-                            showBudgetCard: showBudget,
-                          ),
-                          // 待确认 / 解析失败都空时「间距 + 卡片」整体不出现，
-                          // 概览卡到图表的距离才和图表到账单的一致。
-                          if (pendingOk.isNotEmpty || parseFailedCount > 0) ...[
-                            const SizedBox(height: CentliSpacing.sectionLoose),
-                            _HomePendingSection(
-                              okItems: pendingOk,
-                              parseFailedCount: parseFailedCount,
-                              hide: hide,
-                            ),
-                          ],
-                          const SizedBox(height: CentliSpacing.sectionLoose),
-                          _NetChangeChartCard(
-                            ledgerId: ledgerId,
-                            base: base,
-                            hide: hide,
-                            incomeSeries: incomeSeries,
-                            expenseSeries: expenseSeries,
-                            netWorth: nw,
-                          ),
-                          const SizedBox(height: CentliSpacing.sectionLoose),
-                          // SoftCard 包住整块；区间保留内边距，流水行左右贴满卡片。
-                          CentliSoftCard(
-                            padding: EdgeInsets.zero,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Padding(
-                                  padding: const EdgeInsets.fromLTRB(
-                                    CentliSpacing.cardPad,
-                                    CentliSpacing.cardPad,
-                                    CentliSpacing.cardPad,
-                                    CentliSpacing.dense,
-                                  ),
-                                  child: DateRangeControl(
-                                    range: range,
-                                    onChanged: (next) {
-                                      ref
-                                              .read(homeRangeProvider.notifier)
-                                              .state =
-                                          next;
-                                    },
-                                  ),
-                                ),
-                                recent.when(
-                                  loading: () => const Padding(
-                                    padding: EdgeInsets.all(
-                                      CentliSpacing.cardPad,
-                                    ),
-                                    child: Center(
-                                      child: CircularProgressIndicator(),
-                                    ),
-                                  ),
-                                  error: (e, _) => Padding(
-                                    padding: const EdgeInsets.all(
-                                      CentliSpacing.cardPad,
-                                    ),
-                                    child: CentliErrorState(
-                                      error: e,
-                                      compact: true,
-                                    ),
-                                  ),
-                                  data: (txns) {
-                                    if (txns.isEmpty) {
-                                      return Padding(
-                                        padding: const EdgeInsets.fromLTRB(
-                                          CentliSpacing.cardPad,
-                                          CentliSpacing.item,
-                                          CentliSpacing.cardPad,
-                                          CentliSpacing.cardPad,
-                                        ),
-                                        child: Column(
-                                          children: [
-                                            Icon(
-                                              Icons.receipt_long_outlined,
-                                              size: 40,
-                                              color: scheme.outline,
-                                            ),
-                                            const SizedBox(
-                                              height: CentliSpacing.item,
-                                            ),
-                                            Text(
-                                              '还没有流水',
-                                              style: TextStyle(
-                                                color:
-                                                    scheme.onSurfaceVariant,
-                                                fontWeight: FontWeight.w600,
-                                              ),
-                                            ),
-                                            const SizedBox(
-                                              height: CentliSpacing.dense,
-                                            ),
-                                            Text(
-                                              '支付优先开自动记账；现金或漏记用「记一笔」。',
-                                              textAlign: TextAlign.center,
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .bodySmall
-                                                  ?.copyWith(
-                                                    color: scheme
-                                                        .onSurfaceVariant,
-                                                  ),
-                                            ),
-                                            const SizedBox(
-                                              height: CentliSpacing.section,
-                                            ),
-                                            Wrap(
-                                              alignment: WrapAlignment.center,
-                                              spacing: 8,
-                                              runSpacing: 8,
-                                              children: [
-                                                FilledButton.tonal(
-                                                  onPressed: () => context
-                                                      .push('/me/auto'),
-                                                  child: const Text('开自动记账'),
-                                                ),
-                                                FilledButton(
-                                                  onPressed: () =>
-                                                      showBookkeepingSheet(
-                                                        context,
-                                                      ),
-                                                  child: const Text('记第一笔'),
-                                                ),
-                                              ],
-                                            ),
-                                          ],
-                                        ),
-                                      );
-                                    }
-                                    return Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
-                                      children: [
-                                        TxnGroupedSection(
-                                          txns: txns,
-                                          hide: hide,
-                                          selecting: _selectingTxns,
-                                          selectedIds: _selectedTxnIds,
-                                          onToggleSelect: _toggleTxnSelect,
-                                          onEnterSelect: _enterTxnSelect,
-                                        ),
-                                        const SizedBox(
-                                          height: CentliSpacing.dense,
-                                        ),
-                                      ],
-                                    );
-                                  },
-                                ),
-                              ],
+                              }),
                             ),
                           ),
-                        ] else ...[
-                          _CalendarCard(
-                            month: calMonth,
-                            hide: hide,
-                            base: base,
-                            selectedDay: _calendarDay,
-                            incomeSeries: calIncomeSeries,
-                            expenseSeries: calExpenseSeries,
-                            onMonthChanged: (m) {
-                              setState(() {
-                                _calendarMonth = m;
-                                _calendarDay = null;
-                              });
-                            },
-                            onSelectDay: (d) {
-                              setState(() => _calendarDay = d);
-                              _openCalendarDaySheet(
-                                day: d,
-                                hide: hide,
-                                base: base,
-                                monthTxns: calRecent,
-                              );
-                            },
-                          ),
-                          const SizedBox(height: CentliSpacing.section),
-                          _DailyTrendCard(
-                            month: calMonth,
-                            base: base,
-                            hide: hide,
-                            expenseSeries: calExpenseSeries,
-                            incomeSeries: calIncomeSeries,
+                          Expanded(
+                            child: _ModeTab(
+                              label: '日历',
+                              selected: _mode == 1,
+                              onTap: () {
+                                final now = DateTime.now();
+                                setState(() {
+                                  _mode = 1;
+                                  _calendarDay = null;
+                                  _calendarMonth ??= DateTime(
+                                    now.year,
+                                    now.month,
+                                  );
+                                  _selectingTxns = false;
+                                  _selectedTxnIds.clear();
+                                });
+                              },
+                            ),
                           ),
                         ],
-                      ],
-                    ),
-                  ),
-                ),
-                if (_selectingTxns)
-                  Padding(
-                    // 抬到底栏上方，不被玻璃 NavigationBar 盖住；盖住底栏区域也可接受
-                    padding: const EdgeInsets.only(
-                      bottom: CentliSpacing.pageBottomNav - 40,
-                    ),
-                    child: Material(
-                      color: scheme.surface.withValues(alpha: 0.96),
-                      elevation: 6,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(4, 6, 8, 6),
-                        child: Row(
-                          children: [
-                            TextButton(
-                              onPressed: _exitTxnSelect,
-                              child: const Text('取消'),
-                            ),
-                            Expanded(
-                              child: Text(
-                                '已选 ${_selectedTxnIds.length} 项',
-                                textAlign: TextAlign.center,
-                                style: Theme.of(context).textTheme.titleSmall
-                                    ?.copyWith(fontWeight: FontWeight.w700),
-                              ),
-                            ),
-                            TextButton(
-                              onPressed: () {
-                                final list =
-                                    recent.valueOrNull ?? const <Transaction>[];
-                                _selectAllTxns(list);
-                              },
-                              child: const Text('全选'),
-                            ),
-                            FilledButton(
-                              style: centliDangerFilledStyle(context),
-                              onPressed: _selectedTxnIds.isEmpty
-                                  ? null
-                                  : _batchSoftDeleteTxns,
-                              child: const Text('删除'),
-                            ),
-                          ],
-                        ),
                       ),
                     ),
                   ),
-              ],
-            );
-          },
+                  Expanded(
+                    child: RefreshIndicator(
+                      onRefresh: () async {
+                        // 先推 Drift / tick，再 invalidate，否则 native 已写入的流水仍读旧快照。
+                        notifyExternalSqliteWrite(
+                          ref.read(databaseProvider),
+                          ref.read(pendingExternalWriteTickProvider.notifier),
+                        );
+                        ref.invalidate(
+                          _rangeTxProvider((
+                            ledgerId: ledgerId,
+                            key: range.key,
+                            startMs: range.startMs,
+                            endMs: range.endMs,
+                          )),
+                        );
+                        ref.invalidate(_rangeBaseProvider(baseArgs));
+                        ref.invalidate(_dailyExpenseProvider(baseArgs));
+                        ref.invalidate(_dailyIncomeProvider(baseArgs));
+                        ref.invalidate(currentLedgerProvider);
+                        ref.invalidate(
+                          _netWorthHomeProvider((
+                            ledgerId: ledgerId,
+                            base: base,
+                          )),
+                        );
+                        ref.invalidate(
+                          _lifetimeTotalsProvider((
+                            ledgerId: ledgerId,
+                            base: base,
+                          )),
+                        );
+                        ref.invalidate(_homeBalancesProvider(ledgerId));
+                        ref.invalidate(_homePendingOkProvider(ledgerId));
+                        await Future<void>.delayed(
+                          const Duration(milliseconds: 50),
+                        );
+                      },
+                      child: ListView(
+                        key: ValueKey(_mode),
+                        padding: const EdgeInsets.fromLTRB(
+                          CentliSpacing.pageH,
+                          0,
+                          CentliSpacing.pageH,
+                          CentliSpacing.pageBottomNav,
+                        ),
+                        children: [
+                          if (_mode == 0) ...[
+                            _LedgerSummaryCard(
+                              ledgerName: ledger.name,
+                              base: base,
+                              hide: hide,
+                              // 不开资产锁就不显示眼睛：没东西可藏。
+                              showAmountEye: lockOn,
+                              onToggleAmountVisibility: () =>
+                                  _toggleHomeAmountVisibility(
+                                    context,
+                                    ref,
+                                    currentlyHidden: hide,
+                                  ),
+                              netWorth: nw,
+                              assetLiability: alSplit,
+                              lifetime: lifetime,
+                              monthSummary: monthSummary,
+                              budgetProgress: budgetProgress,
+                              showBudgetCard: showBudget,
+                            ),
+                            const SizedBox(height: CentliSpacing.section),
+                            Row(
+                              children: [
+                                for (final action in const [
+                                  (
+                                    type: 'out',
+                                    label: '支出',
+                                    icon: Icons.north_east_rounded,
+                                  ),
+                                  (
+                                    type: 'in',
+                                    label: '收入',
+                                    icon: Icons.south_west_rounded,
+                                  ),
+                                  (
+                                    type: 'transfer',
+                                    label: '转账',
+                                    icon: Icons.swap_horiz_rounded,
+                                  ),
+                                ]) ...[
+                                  if (action.type != 'out')
+                                    const SizedBox(width: 8),
+                                  Expanded(
+                                    child: SizedBox(
+                                      height: 48,
+                                      child: action.type == 'out'
+                                          ? FilledButton.icon(
+                                              onPressed: () =>
+                                                  showBookkeepingSheet(
+                                                    context,
+                                                    initialType: action.type,
+                                                  ),
+                                              icon: Icon(action.icon, size: 18),
+                                              label: Text(action.label),
+                                            )
+                                          : OutlinedButton.icon(
+                                              onPressed: () =>
+                                                  showBookkeepingSheet(
+                                                    context,
+                                                    initialType: action.type,
+                                                  ),
+                                              icon: Icon(action.icon, size: 18),
+                                              label: Text(action.label),
+                                            ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                            // 待确认 / 解析失败都空时「间距 + 卡片」整体不出现，
+                            // 概览卡到图表的距离才和图表到账单的一致。
+                            if (pendingOk.isNotEmpty ||
+                                parseFailedCount > 0) ...[
+                              const SizedBox(
+                                height: CentliSpacing.sectionLoose,
+                              ),
+                              _HomePendingSection(
+                                okItems: pendingOk,
+                                parseFailedCount: parseFailedCount,
+                                hide: hide,
+                              ),
+                            ],
+                            const SizedBox(height: CentliSpacing.sectionLoose),
+                            _NetChangeChartCard(
+                              ledgerId: ledgerId,
+                              base: base,
+                              hide: hide,
+                              incomeSeries: incomeSeries,
+                              expenseSeries: expenseSeries,
+                              netWorth: nw,
+                            ),
+                            const SizedBox(height: CentliSpacing.sectionLoose),
+                            // SoftCard 包住整块；区间保留内边距，流水行左右贴满卡片。
+                            CentliSoftCard(
+                              padding: EdgeInsets.zero,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      CentliSpacing.cardPad,
+                                      CentliSpacing.cardPad,
+                                      CentliSpacing.cardPad,
+                                      CentliSpacing.dense,
+                                    ),
+                                    child: DateRangeControl(
+                                      range: range,
+                                      onChanged: (next) {
+                                        ref
+                                                .read(
+                                                  homeRangeProvider.notifier,
+                                                )
+                                                .state =
+                                            next;
+                                      },
+                                    ),
+                                  ),
+                                  recent.when(
+                                    loading: () => const Padding(
+                                      padding: EdgeInsets.all(
+                                        CentliSpacing.cardPad,
+                                      ),
+                                      child: Center(
+                                        child: CircularProgressIndicator(),
+                                      ),
+                                    ),
+                                    error: (e, _) => Padding(
+                                      padding: const EdgeInsets.all(
+                                        CentliSpacing.cardPad,
+                                      ),
+                                      child: CentliErrorState(
+                                        error: e,
+                                        compact: true,
+                                      ),
+                                    ),
+                                    data: (txns) {
+                                      if (txns.isEmpty) {
+                                        return Padding(
+                                          padding: const EdgeInsets.fromLTRB(
+                                            CentliSpacing.cardPad,
+                                            CentliSpacing.item,
+                                            CentliSpacing.cardPad,
+                                            CentliSpacing.cardPad,
+                                          ),
+                                          child: Column(
+                                            children: [
+                                              Icon(
+                                                Icons.receipt_long_outlined,
+                                                size: 40,
+                                                color: scheme.outline,
+                                              ),
+                                              const SizedBox(
+                                                height: CentliSpacing.item,
+                                              ),
+                                              Text(
+                                                '还没有流水',
+                                                style: TextStyle(
+                                                  color:
+                                                      scheme.onSurfaceVariant,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                              const SizedBox(
+                                                height: CentliSpacing.dense,
+                                              ),
+                                              Text(
+                                                '支付优先开自动记账；现金或漏记用「记一笔」。',
+                                                textAlign: TextAlign.center,
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .bodySmall
+                                                    ?.copyWith(
+                                                      color: scheme
+                                                          .onSurfaceVariant,
+                                                    ),
+                                              ),
+                                              const SizedBox(
+                                                height: CentliSpacing.section,
+                                              ),
+                                              Wrap(
+                                                alignment: WrapAlignment.center,
+                                                spacing: 8,
+                                                runSpacing: 8,
+                                                children: [
+                                                  FilledButton.tonal(
+                                                    onPressed: () => context
+                                                        .push('/me/auto'),
+                                                    child: const Text('开自动记账'),
+                                                  ),
+                                                  FilledButton(
+                                                    onPressed: () =>
+                                                        showBookkeepingSheet(
+                                                          context,
+                                                        ),
+                                                    child: const Text('记第一笔'),
+                                                  ),
+                                                ],
+                                              ),
+                                            ],
+                                          ),
+                                        );
+                                      }
+                                      return Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          TxnGroupedSection(
+                                            txns: txns,
+                                            hide: hide,
+                                            selecting: _selectingTxns,
+                                            selectedIds: _selectedTxnIds,
+                                            onToggleSelect: _toggleTxnSelect,
+                                            onEnterSelect: _enterTxnSelect,
+                                          ),
+                                          const SizedBox(
+                                            height: CentliSpacing.dense,
+                                          ),
+                                        ],
+                                      );
+                                    },
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ] else ...[
+                            _CalendarCard(
+                              month: calMonth,
+                              hide: hide,
+                              base: base,
+                              selectedDay: _calendarDay,
+                              incomeSeries: calIncomeSeries,
+                              expenseSeries: calExpenseSeries,
+                              onMonthChanged: (m) {
+                                setState(() {
+                                  _calendarMonth = m;
+                                  _calendarDay = null;
+                                });
+                              },
+                              onSelectDay: (d) {
+                                setState(() => _calendarDay = d);
+                                _openCalendarDaySheet(
+                                  day: d,
+                                  hide: hide,
+                                  base: base,
+                                  monthTxns: calRecent,
+                                );
+                              },
+                            ),
+                            const SizedBox(height: CentliSpacing.section),
+                            _DailyTrendCard(
+                              month: calMonth,
+                              base: base,
+                              hide: hide,
+                              expenseSeries: calExpenseSeries,
+                              incomeSeries: calIncomeSeries,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (_selectingTxns)
+                    Padding(
+                      // 抬到底栏上方，不被玻璃 NavigationBar 盖住；盖住底栏区域也可接受
+                      padding: const EdgeInsets.only(
+                        bottom: CentliSpacing.pageBottomNav - 40,
+                      ),
+                      child: Material(
+                        color: scheme.surface.withValues(alpha: 0.96),
+                        elevation: 6,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(4, 6, 8, 6),
+                          child: Row(
+                            children: [
+                              TextButton(
+                                onPressed: _exitTxnSelect,
+                                child: const Text('取消'),
+                              ),
+                              Expanded(
+                                child: Text(
+                                  '已选 ${_selectedTxnIds.length} 项',
+                                  textAlign: TextAlign.center,
+                                  style: Theme.of(context).textTheme.titleSmall
+                                      ?.copyWith(fontWeight: FontWeight.w700),
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: () {
+                                  final list =
+                                      recent.valueOrNull ??
+                                      const <Transaction>[];
+                                  _selectAllTxns(list);
+                                },
+                                child: const Text('全选'),
+                              ),
+                              FilledButton(
+                                style: centliDangerFilledStyle(context),
+                                onPressed: _selectedTxnIds.isEmpty
+                                    ? null
+                                    : _batchSoftDeleteTxns,
+                                child: const Text('删除'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
         ),
       ),
-    ),
     );
   }
 

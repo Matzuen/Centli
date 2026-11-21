@@ -25,7 +25,7 @@ abstract final class NotificationCaptureStub {
 
   /// Deep-link from local-push tap (`open_route`).
   static void Function(String route, String? pendingId, {bool review})?
-      onOpenRoute;
+  onOpenRoute;
 
   /// Share / deep-link payload (`pending_intake`).
   static void Function(Map<String, dynamic> payload)? onPendingIntake;
@@ -58,8 +58,7 @@ abstract final class NotificationCaptureStub {
   static Future<bool> isPostNotificationsGranted() async {
     if (!supported) return true;
     try {
-      final v =
-          await _channel.invokeMethod<bool>('isPostNotificationsGranted');
+      final v = await _channel.invokeMethod<bool>('isPostNotificationsGranted');
       return v ?? true;
     } on MissingPluginException {
       return true;
@@ -72,8 +71,9 @@ abstract final class NotificationCaptureStub {
   static Future<bool> requestPostNotificationsPermission() async {
     if (!supported) return true;
     try {
-      final v = await _channel
-          .invokeMethod<bool>('requestPostNotificationsPermission');
+      final v = await _channel.invokeMethod<bool>(
+        'requestPostNotificationsPermission',
+      );
       return v ?? false;
     } on MissingPluginException {
       return true;
@@ -120,14 +120,12 @@ abstract final class NotificationCaptureStub {
       phase: !permission
           ? 'no_permission'
           : (!enabled
-              ? 'disabled'
-              : (connected ? 'connected' : 'disconnected')),
+                ? 'disabled'
+                : (connected ? 'connected' : 'disconnected')),
       reason: '',
       message: !permission
           ? '未授予通知使用权'
-          : (!enabled
-              ? '已关闭自动记账'
-              : (connected ? '已连接' : '已断开')),
+          : (!enabled ? '已关闭自动记账' : (connected ? '已连接' : '已断开')),
       changedAtMs: 0,
     );
   }
@@ -206,7 +204,6 @@ abstract final class NotificationCaptureStub {
       // no-op
     }
   }
-
 
   /// Sync package watch list to native SharedPreferences (Android).
   /// Native unions this with its builtin WeChat/Alipay set.
@@ -347,8 +344,9 @@ abstract final class NotificationCaptureStub {
     if (call.method == 'listener_status') {
       final args = call.arguments;
       if (args is Map) {
-        final status =
-            ListenerConnectionStatus.fromMap(Map<String, dynamic>.from(args));
+        final status = ListenerConnectionStatus.fromMap(
+          Map<String, dynamic>.from(args),
+        );
         onListenerStatus?.call(status);
       }
       return null;
@@ -395,9 +393,7 @@ abstract final class NotificationCaptureStub {
         debugPrint('overlay_action unknown action=$action');
         return;
       }
-      final buf = StringBuffer(
-        source == 'shade' ? '来源: 通知栏操作' : '来源: 悬浮窗',
-      );
+      final buf = StringBuffer(source == 'shade' ? '来源: 通知栏操作' : '来源: 悬浮窗');
       if (amountMinor != null && amountMinor > 0) {
         final major = (amountMinor / 100).toStringAsFixed(2);
         buf.write('\n金额: $major $currency');
@@ -441,7 +437,6 @@ abstract final class NotificationCaptureStub {
     return parseNotification(RawNotification.fromMap(raw));
   }
 
-
   /// 后台复活（周期任务）是否已排上；详情见 native `CentliResurrect`。
   static Future<bool> isResurrectScheduled() async {
     if (!supported) return false;
@@ -458,7 +453,9 @@ abstract final class NotificationCaptureStub {
   static Future<bool> isBatteryOptimizationIgnored() async {
     if (!supported) return true;
     try {
-      final v = await _channel.invokeMethod<bool>('isBatteryOptimizationIgnored');
+      final v = await _channel.invokeMethod<bool>(
+        'isBatteryOptimizationIgnored',
+      );
       return v ?? false;
     } on MissingPluginException {
       return false;
@@ -626,20 +623,37 @@ abstract final class NotificationCaptureStub {
     }
   }
 
-
   static Future<List<DroppedNotification>> getDroppedNotifications() async {
     if (!supported) return const [];
     try {
-      final raw = await _channel.invokeMethod<List<dynamic>>('getDroppedNotifications');
+      final raw = await _channel.invokeMethod<List<dynamic>>(
+        'getDroppedNotifications',
+      );
       if (raw == null) return const [];
       return raw
           .whereType<Map>()
-          .map((e) => DroppedNotification.fromMap(Map<Object?, Object?>.from(e)))
+          .map(
+            (e) => DroppedNotification.fromMap(Map<Object?, Object?>.from(e)),
+          )
           .toList();
     } on MissingPluginException {
       return const [];
     } on PlatformException {
       return const [];
+    }
+  }
+
+  static Future<Map<String, dynamic>> getCaptureDiagnostics() async {
+    if (!supported) return const {};
+    try {
+      final raw = await _channel.invokeMapMethod<String, dynamic>(
+        'getCaptureDiagnostics',
+      );
+      return raw ?? const {};
+    } on MissingPluginException {
+      return const {};
+    } on PlatformException {
+      return const {};
     }
   }
 
@@ -677,7 +691,9 @@ abstract final class NotificationCaptureStub {
   static Future<List<LaunchableAppInfo>> listLaunchableApps() async {
     if (!supported) return const [];
     try {
-      final raw = await _channel.invokeMethod<List<dynamic>>('listLaunchableApps');
+      final raw = await _channel.invokeMethod<List<dynamic>>(
+        'listLaunchableApps',
+      );
       if (raw == null) return const [];
       return raw
           .whereType<Map>()
@@ -702,10 +718,7 @@ abstract final class NotificationCaptureStub {
 }
 
 class LaunchableAppInfo {
-  const LaunchableAppInfo({
-    required this.packageName,
-    required this.label,
-  });
+  const LaunchableAppInfo({required this.packageName, required this.label});
 
   final String packageName;
   final String label;
