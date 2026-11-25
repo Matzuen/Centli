@@ -93,6 +93,8 @@ class MePage extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: CentliSpacing.section),
+            const _QuickTiles(),
+            const SizedBox(height: CentliSpacing.section),
             _sectionHeader(context, '通用'),
             CentliSoftCard(
               child: Column(
@@ -113,16 +115,6 @@ class MePage extends ConsumerWidget {
                     title: '安全',
                     subtitle: '资产锁 · PIN / 生物识别',
                     onTap: () => context.push('/me/security'),
-                  ),
-                  const Divider(height: 1),
-                  _tile(
-                    context,
-                    icon: Icons.notifications_active_outlined,
-                    title: '自动记账',
-                    subtitle: NotificationCaptureStub.supported
-                        ? '支付通知 → 悬浮窗 / 待确认，点一下入账'
-                        : '仅 Android 支持；Windows 上可用示例数据调试',
-                    onTap: () => context.push('/me/auto'),
                   ),
                   const Divider(height: 1),
                   _tile(
@@ -150,22 +142,6 @@ class MePage extends ConsumerWidget {
                   const Divider(height: 1),
                   _tile(
                     context,
-                    icon: Icons.repeat,
-                    title: '周期记账',
-                    subtitle: '工资 / 房租等到点补记',
-                    onTap: () => context.push('/me/recurring'),
-                  ),
-                  const Divider(height: 1),
-                  _tile(
-                    context,
-                    icon: Icons.pie_chart_outline,
-                    title: '预算',
-                    subtitle: '月度总额 / 分类预算与进度',
-                    onTap: () => context.push('/me/budget'),
-                  ),
-                  const Divider(height: 1),
-                  _tile(
-                    context,
                     icon: Icons.tune_outlined,
                     title: '记账偏好',
                     subtitle: '首页展示 · 记忆回填 · 删除确认',
@@ -179,14 +155,6 @@ class MePage extends ConsumerWidget {
             CentliSoftCard(
               child: Column(
                 children: [
-                  _tile(
-                    context,
-                    icon: Icons.auto_awesome,
-                    title: 'AI 增强',
-                    subtitle: '识别通知 · 智能填单 · 资产识余额（需 API）',
-                    onTap: () => context.push('/me/smart-fill'),
-                  ),
-                  const Divider(height: 1),
                   _tile(
                     context,
                     icon: Icons.widgets_outlined,
@@ -342,6 +310,175 @@ class MePage extends ConsumerWidget {
     );
   }
 
+}
+
+final _autoCaptureOnProvider = StreamProvider<bool>((ref) {
+  return ref
+      .watch(databaseProvider)
+      .watchSetting('auto_capture_enabled')
+      .map((v) => v == 'true');
+});
+
+/// 「我的」顶部 2×2 常用入口：自动记账（带开关）/ 预算 / 周期记账 / AI 增强。
+class _QuickTiles extends ConsumerWidget {
+  const _QuickTiles();
+
+  Future<void> _toggleAuto(
+    BuildContext context,
+    WidgetRef ref,
+    bool wantOn,
+  ) async {
+    if (!NotificationCaptureStub.supported) {
+      context.push('/me/auto');
+      return;
+    }
+    if (wantOn && !await NotificationCaptureStub.isPermissionGranted()) {
+      if (context.mounted) context.push('/me/auto');
+      return;
+    }
+    await ref
+        .read(databaseProvider)
+        .setSetting('auto_capture_enabled', wantOn ? 'true' : 'false');
+    await NotificationCaptureStub.setAutoCaptureEnabled(wantOn);
+    if (wantOn) await NotificationCaptureStub.ensureListenerRebind();
+    if (context.mounted) {
+      showGlassSnackBar(context, wantOn ? '已开启自动记账' : '已关闭自动记账');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final autoOn = ref.watch(_autoCaptureOnProvider).valueOrNull ?? false;
+    final tiles = [
+      _QuickTile(
+        key: const Key('me_tile_auto'),
+        icon: Icons.notifications_active_rounded,
+        colors: const [CentliTheme.brandGreen, CentliTheme.brandSea],
+        title: '自动记账',
+        subtitle: NotificationCaptureStub.supported
+            ? (autoOn ? '监听中' : '已关闭')
+            : '仅 Android',
+        onTap: () => context.push('/me/auto'),
+        trailing: Switch(
+          key: const Key('me_tile_auto_switch'),
+          value: autoOn,
+          onChanged: (v) => _toggleAuto(context, ref, v),
+        ),
+      ),
+      _QuickTile(
+        key: const Key('me_tile_budget'),
+        icon: Icons.pie_chart_rounded,
+        colors: const [CentliTheme.brandSea, CentliTheme.brandBlue],
+        title: '预算',
+        subtitle: '月度 · 分类',
+        onTap: () => context.push('/me/budget'),
+      ),
+      _QuickTile(
+        key: const Key('me_tile_recurring'),
+        icon: Icons.event_repeat_rounded,
+        colors: const [CentliTheme.brandBlue, CentliTheme.brandIndigo],
+        title: '周期记账',
+        subtitle: '工资 / 房租到点补记',
+        onTap: () => context.push('/me/recurring'),
+      ),
+      _QuickTile(
+        key: const Key('me_tile_ai'),
+        icon: Icons.auto_awesome_rounded,
+        colors: const [CentliTheme.brandIndigo, CentliTheme.brandPrimary],
+        title: 'AI 增强',
+        subtitle: '识别 · 智能填单',
+        onTap: () => context.push('/me/smart-fill'),
+      ),
+    ];
+    return Column(
+      children: [
+        for (var row = 0; row < 2; row++) ...[
+          if (row > 0) const SizedBox(height: 10),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: tiles[row * 2]),
+                const SizedBox(width: 10),
+                Expanded(child: tiles[row * 2 + 1]),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _QuickTile extends StatelessWidget {
+  const _QuickTile({
+    super.key,
+    required this.icon,
+    required this.colors,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.trailing,
+  });
+
+  final IconData icon;
+  final List<Color> colors;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return CentliSoftCard(
+      onTap: onTap,
+      padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: colors,
+                  ),
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: Icon(icon, size: 20, color: Colors.white),
+              ),
+              const Spacer(),
+              if (trailing != null)
+                SizedBox(height: 36, child: FittedBox(child: trailing)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            subtitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 String _themeLabel(WidgetRef ref) {
