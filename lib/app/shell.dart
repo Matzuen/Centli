@@ -205,7 +205,7 @@ class _BookkeepingPill extends StatelessWidget {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(
-        gradient: CentliTheme.brandGrad(context),
+        gradient: CentliTheme.heroGrad(context),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: Colors.white.withValues(alpha: 0.55),
