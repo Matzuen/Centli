@@ -78,6 +78,30 @@ abstract final class CentliTheme {
     return dark ? brandGradientDark : brandGradient;
   }
 
+  /// 青 → 蓝 → 紫 之间的过渡色，图表 / 图标配色用。
+  static const brandSea = Color(0xFF1C93B5);
+  static const brandBlue = Color(0xFF3A84B5);
+  static const brandIndigo = Color(0xFF5468D4);
+  static const brandViolet = Color(0xFF8A4FCB);
+
+  /// 首页主卡等大面积品牌底：135° 青 → 蓝 → 紫。
+  static const heroGradient = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [brandGreen, brandBlue, brandPrimary],
+    stops: [0, 0.52, 1],
+  );
+  static const heroGradientDark = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [Color(0xFF2FB7AE), Color(0xFF4E90C8), Color(0xFF8E78F5)],
+    stops: [0, 0.52, 1],
+  );
+  static LinearGradient heroGrad(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return dark ? heroGradientDark : heroGradient;
+  }
+
   // Nearly neutral surfaces keep transaction lists readable; brand color stays
   // on actions, selection and small accent marks.
   static const gradientTop = Color(0xFFF2F8F7);

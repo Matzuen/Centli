@@ -8,7 +8,6 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/theme.dart';
 import '../../core/constants/pref_keys.dart';
-import '../../core/utils/budget_progress_style.dart';
 import '../settings/budget_warn_service.dart';
 import '../../core/widgets/centli_error_state.dart';
 import '../../core/utils/date_range.dart';
@@ -439,9 +438,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                     padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
                     child: Row(
                       children: [
-                        const Flexible(
-                          child: CentliLedgerSwitcher.title(),
-                        ),
+                        const Flexible(child: CentliLedgerSwitcher.title()),
                         const Spacer(),
                         IconButton(
                           key: const Key('home_pending_entry'),
@@ -1167,15 +1164,17 @@ class _LedgerSummaryCard extends StatelessWidget {
       );
     }
 
-    final muted = scheme.onSurfaceVariant;
+    const ink = Colors.white;
+    final muted = Colors.white.withValues(alpha: 0.78);
+    final hairline = Colors.white.withValues(alpha: 0.22);
     final titleStyle = theme.textTheme.bodyMedium?.copyWith(
-      color: scheme.onSurface,
-      fontWeight: FontWeight.w500,
+      color: muted,
+      fontWeight: FontWeight.w600,
     );
     final netStyle = theme.textTheme.headlineMedium?.copyWith(
       letterSpacing: -0.6,
-      fontWeight: FontWeight.w700,
-      color: scheme.onSurface,
+      fontWeight: FontWeight.w800,
+      color: ink,
     );
     final colTitle = theme.textTheme.bodyMedium?.copyWith(
       color: muted,
@@ -1183,7 +1182,7 @@ class _LedgerSummaryCard extends StatelessWidget {
     );
     final colAmount = theme.textTheme.titleLarge?.copyWith(
       fontWeight: FontWeight.w700,
-      color: scheme.onSurface,
+      color: ink,
       letterSpacing: -0.3,
     );
     final subStyle = theme.textTheme.bodySmall?.copyWith(
@@ -1232,132 +1231,144 @@ class _LedgerSummaryCard extends StatelessWidget {
 
     final balancePositive = (monthBalance ?? 0) >= 0;
     final balanceColor = balancePositive
-        ? CentliTheme.incomeGreen
-        : CentliTheme.expenseRed;
+        ? const Color(0xFFB9F5E6)
+        : const Color(0xFFFFD0CC);
 
-    return CentliSoftCard(
-      padding: const EdgeInsets.all(CentliSpacing.cardPad),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  ledgerName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: titleStyle,
-                ),
-              ),
-              if (showAmountEye)
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(
-                    minWidth: 32,
-                    minHeight: 32,
-                  ),
-                  tooltip: hide ? '验证后显示金额' : '隐藏金额',
-                  onPressed: onToggleAmountVisibility,
-                  icon: Icon(
-                    hide
-                        ? Icons.visibility_off_outlined
-                        : Icons.visibility_outlined,
-                    size: 20,
-                    color: muted,
-                  ),
-                ),
-            ],
+    return DecoratedBox(
+      key: const Key('home_hero_card'),
+      decoration: BoxDecoration(
+        gradient: CentliTheme.heroGrad(context),
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: CentliTheme.brandPrimary.withValues(alpha: 0.16),
+            blurRadius: 18,
+            offset: const Offset(0, 6),
           ),
-          const SizedBox(height: CentliSpacing.dense),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Expanded(
-                child: Text(
-                  _money(net),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: netStyle,
-                ),
-              ),
-              if (monthBalance != null) ...[
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    '${balancePositive ? '▴' : '▾'} ${_money(monthBalance.abs())}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.end,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      color: balanceColor,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
-          if (nw != null && nw.hasUnconverted) ...[
-            const SizedBox(height: CentliSpacing.item),
-            Text(
-              '未折算：${nw.unconvertedByCcy.entries.map((e) => '${e.key} ${formatMinor(e.key, e.value, hide: hide)}').join('、')}',
-              style: subStyle,
-            ),
-          ],
-          const SizedBox(height: CentliSpacing.section),
-          Divider(
-            height: 1,
-            thickness: CentliTheme.cardDividerThickness,
-            color: CentliTheme.cardDivider(context),
-          ),
-          const SizedBox(height: CentliSpacing.section),
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+        ],
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(CentliSpacing.cardPad + 2),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               children: [
                 Expanded(
-                  child: column(
-                    title: '资产',
-                    amount: _money(asset),
-                    amountColor: CentliTheme.incomeGreen,
-                    monthLine:
-                        '月收入：${month == null ? '—' : _money(month.incomeMinor)}',
-                    lifeLine:
-                        '总收入：${life == null ? '—' : _money(life.incomeMinor)}',
+                  child: Text(
+                    ledgerName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: titleStyle,
                   ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: VerticalDivider(
-                    width: 1,
-                    thickness: CentliTheme.cardDividerThickness,
-                    color: CentliTheme.cardDivider(context),
+                if (showAmountEye)
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 32,
+                      minHeight: 32,
+                    ),
+                    tooltip: hide ? '验证后显示金额' : '隐藏金额',
+                    onPressed: onToggleAmountVisibility,
+                    icon: Icon(
+                      hide
+                          ? Icons.visibility_off_outlined
+                          : Icons.visibility_outlined,
+                      size: 20,
+                      color: muted,
+                    ),
                   ),
-                ),
-                Expanded(
-                  child: column(
-                    title: '负债',
-                    amount: _money(liability),
-                    amountColor: CentliTheme.expenseRed,
-                    monthLine:
-                        '月支出：${month == null ? '—' : _money(month.expenseMinor)}',
-                    lifeLine:
-                        '总支出：${life == null ? '—' : _money(life.expenseMinor)}',
-                  ),
-                ),
               ],
             ),
-          ),
-          if (showBudgetCard)
-            _HomeBudgetStrip(
-              progress: budgetProgress.valueOrNull,
-              base: base,
-              hide: hide,
+            const SizedBox(height: CentliSpacing.dense),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Expanded(
+                  child: Text(
+                    _money(net),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: netStyle,
+                  ),
+                ),
+                if (monthBalance != null) ...[
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      '${balancePositive ? '▴' : '▾'} ${_money(monthBalance.abs())}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.end,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        color: balanceColor,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
             ),
-        ],
+            if (nw != null && nw.hasUnconverted) ...[
+              const SizedBox(height: CentliSpacing.item),
+              Text(
+                '未折算：${nw.unconvertedByCcy.entries.map((e) => '${e.key} ${formatMinor(e.key, e.value, hide: hide)}').join('、')}',
+                style: subStyle,
+              ),
+            ],
+            const SizedBox(height: CentliSpacing.section),
+            Divider(
+              height: 1,
+              thickness: CentliTheme.cardDividerThickness,
+              color: hairline,
+            ),
+            const SizedBox(height: CentliSpacing.section),
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: column(
+                      title: '资产',
+                      amount: _money(asset),
+                      monthLine:
+                          '月收入：${month == null ? '—' : _money(month.incomeMinor)}',
+                      lifeLine:
+                          '总收入：${life == null ? '—' : _money(life.incomeMinor)}',
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: VerticalDivider(
+                      width: 1,
+                      thickness: CentliTheme.cardDividerThickness,
+                      color: hairline,
+                    ),
+                  ),
+                  Expanded(
+                    child: column(
+                      title: '负债',
+                      amount: _money(liability),
+                      monthLine:
+                          '月支出：${month == null ? '—' : _money(month.expenseMinor)}',
+                      lifeLine:
+                          '总支出：${life == null ? '—' : _money(life.expenseMinor)}',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (showBudgetCard)
+              _HomeBudgetStrip(
+                progress: budgetProgress.valueOrNull,
+                base: base,
+                hide: hide,
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -1384,21 +1395,30 @@ class _HomeBudgetStrip extends StatelessWidget {
     }
 
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final spent = p.spentTotalMinor;
     final remain = limit - spent;
     final over = remain < 0;
     final ratio = (spent / limit).clamp(0.0, 1.5);
-    final barColor = BudgetProgressStyle.barColor(scheme, ratio);
+    final muted = Colors.white.withValues(alpha: 0.78);
+    final barColor = over
+        ? const Color(0xFFFFB4AB)
+        : ratio >= 0.8
+        ? const Color(0xFFFFE08A)
+        : Colors.white;
     final remainLabel = over
         ? '超支 ${formatMinor(base, -remain, hide: hide)}'
         : '剩余 ${formatMinor(base, remain, hide: hide)}';
+    final now = DateTime.now();
+    final daysLeft = DateTime(now.year, now.month + 1, 0).day - now.day + 1;
+    final dailyLabel = over
+        ? null
+        : '日均可花 ${formatMinor(base, remain ~/ daysLeft, hide: hide)}';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SizedBox(height: CentliSpacing.section),
-        const Divider(height: 1),
+        Divider(height: 1, color: Colors.white.withValues(alpha: 0.22)),
         InkWell(
           onTap: () => context.push('/me/budget'),
           borderRadius: BorderRadius.circular(10),
@@ -1413,7 +1433,7 @@ class _HomeBudgetStrip extends StatelessWidget {
                       child: Text(
                         '本月预算',
                         style: theme.textTheme.labelMedium?.copyWith(
-                          color: scheme.onSurfaceVariant,
+                          color: muted,
                         ),
                       ),
                     ),
@@ -1421,19 +1441,11 @@ class _HomeBudgetStrip extends StatelessWidget {
                       remainLabel,
                       style: theme.textTheme.labelLarge?.copyWith(
                         fontWeight: FontWeight.w700,
-                        color: BudgetProgressStyle.labelColor(
-                          scheme,
-                          ratio,
-                          over: over,
-                        ),
+                        color: over ? barColor : Colors.white,
                       ),
                     ),
                     const SizedBox(width: 2),
-                    Icon(
-                      Icons.chevron_right,
-                      size: 18,
-                      color: scheme.onSurfaceVariant,
-                    ),
+                    Icon(Icons.chevron_right, size: 18, color: muted),
                   ],
                 ),
                 const SizedBox(height: CentliSpacing.dense),
@@ -1442,18 +1454,36 @@ class _HomeBudgetStrip extends StatelessWidget {
                   child: LinearProgressIndicator(
                     value: ratio.clamp(0.0, 1.0),
                     minHeight: 6,
-                    backgroundColor: scheme.surfaceContainerHighest,
+                    backgroundColor: Colors.white.withValues(alpha: 0.22),
                     color: barColor,
                   ),
                 ),
                 const SizedBox(height: 4),
-                Text(
-                  '已用 ${formatMinor(base, spent, hide: hide)}'
-                  ' / ${formatMinor(base, limit, hide: hide)}',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                    fontSize: 11.5,
-                  ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '已用 ${formatMinor(base, spent, hide: hide)}'
+                        ' / ${formatMinor(base, limit, hide: hide)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: muted,
+                          fontSize: 11.5,
+                        ),
+                      ),
+                    ),
+                    if (dailyLabel != null)
+                      Text(
+                        dailyLabel,
+                        key: const Key('home_daily_allowance'),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 11.5,
+                        ),
+                      ),
+                  ],
                 ),
               ],
             ),
