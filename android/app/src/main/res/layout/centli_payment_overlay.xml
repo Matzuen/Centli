@@ -148,6 +148,37 @@
                     android:visibility="gone" />
             </LinearLayout>
 
+            <!-- 识别到多个金额：点选一个填入金额（默认隐藏） -->
+            <LinearLayout
+                android:id="@+id/panel_amount_choices"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="4dp"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/tv_amount_choices_hint"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="识别到多个金额，点选实际交易金额"
+                    android:textColor="#FFB26A00"
+                    android:textSize="11.5sp" />
+
+                <HorizontalScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:scrollbars="none">
+
+                    <LinearLayout
+                        android:id="@+id/container_amount_choices"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal" />
+                </HorizontalScrollView>
+            </LinearLayout>
+
             <!-- 备注：金额正下方，可编辑；入账写入 note -->
             <EditText
                 android:id="@+id/et_note"

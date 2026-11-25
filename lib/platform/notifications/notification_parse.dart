@@ -710,13 +710,65 @@ String detectCurrencyNearMatch(String body, RegExpMatch m, String fallback) {
   return fallback;
 }
 
+typedef _RankedAmount = ({
+  int start,
+  int end,
+  int minor,
+  String currency,
+  int score,
+  bool nearExcluded,
+});
+
 _ExtractedAmount? _extractAmount(
   String body,
   String amountRegex,
   String defaultCcy,
 ) {
+  final ranked = _rankAmounts(body, amountRegex, defaultCcy);
+  if (ranked.isEmpty) return null;
+  final best = ranked.first;
+  final equallyRanked = ranked.where(
+    (candidate) => candidate.score == best.score,
+  );
+  final ambiguous =
+      equallyRanked.map((candidate) => candidate.minor).toSet().length > 1;
+  if (best.score < 0) return null;
+  return _ExtractedAmount(
+    minor: best.minor,
+    currency: best.currency,
+    certain: !ambiguous,
+  );
+}
+
+/// 通知里可能是交易金额的数字（去重，按可信度、出现顺序排列）。
+///
+/// 用于「识别到多个金额」时让用户点选；被「余额 / 优惠」等排除的数字不返回。
+List<({int minor, String currency})> notificationAmountCandidates(
+  String title,
+  String text, {
+  String defaultCcy = 'CNY',
+  int max = 5,
+}) {
+  final body = '$title\n$text';
+  final out = <({int minor, String currency})>[];
+  for (final r in _rankAmounts(body, kAmountRegex, defaultCcy)) {
+    if (r.score < 0 || r.nearExcluded || r.minor <= 0) continue;
+    if (out.any((x) => x.minor == r.minor && x.currency == r.currency)) {
+      continue;
+    }
+    out.add((minor: r.minor, currency: r.currency));
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+List<_RankedAmount> _rankAmounts(
+  String body,
+  String amountRegex,
+  String defaultCcy,
+) {
   final candidates =
-      <({int start, int end, int minor, String currency, int score})>[];
+      <_RankedAmount>[];
 
   void collect(String pattern) {
     final re = RegExp(pattern);
@@ -737,17 +789,18 @@ _ExtractedAmount? _extractAmount(
         minor: toMinor(ccy, major),
         currency: ccy,
         score: 0,
+        nearExcluded: false,
       ));
     }
   }
 
   collect(amountRegex);
   collect(kAmountRegexYuan);
-  if (candidates.isEmpty) return null;
+  if (candidates.isEmpty) return const [];
 
   candidates.sort((a, b) => a.start.compareTo(b.start));
   final unique =
-      <({int start, int end, int minor, String currency, int score})>[];
+      <_RankedAmount>[];
   for (final candidate in candidates) {
     if (unique.any((item) => item.start == candidate.start)) continue;
     unique.add(candidate);
@@ -757,7 +810,7 @@ _ExtractedAmount? _extractAmount(
   // sliding window lets a later "实付" label incorrectly bless an earlier
   // discount or balance value.
   final ranked =
-      <({int start, int end, int minor, String currency, int score})>[];
+      <_RankedAmount>[];
   var previousEnd = 0;
   for (final candidate in unique) {
     final context = body.substring(previousEnd, candidate.start);
@@ -765,8 +818,11 @@ _ExtractedAmount? _extractAmount(
       r'本次支付|本次付款|实际支付|实际付款|实际扣款|实付金额|实付款|实付|支付金额|付款金额|扣款金额|消费金额|转账金额|收款金额|退款金额|到账金额|收入金额|支出金额|已付款|已支付|已扣款|付款成功|支付成功',
     ).allMatches(context).toList(growable: false);
     final label = labels.isEmpty ? null : labels.last.group(0);
-    final excluded = RegExp(r'余额|原价|优惠|立减|省下|应付|商品总价|商品金额|积分|返现')
-        .hasMatch(context);
+    final excludeRe = RegExp(r'余额|原价|优惠|立减|省下|应付|商品总价|商品金额|积分|返现');
+    final excluded = excludeRe.hasMatch(context);
+    final nearExcluded = excludeRe.hasMatch(
+      labels.isEmpty ? context : context.substring(labels.last.end),
+    );
     final score = excluded && label == null
         ? -4
         : switch (label) {
@@ -797,6 +853,7 @@ _ExtractedAmount? _extractAmount(
       minor: candidate.minor,
       currency: candidate.currency,
       score: score,
+      nearExcluded: nearExcluded,
     ));
     previousEnd = candidate.end;
   }
@@ -805,18 +862,7 @@ _ExtractedAmount? _extractAmount(
     final byScore = b.score.compareTo(a.score);
     return byScore != 0 ? byScore : a.start.compareTo(b.start);
   });
-  final best = ranked.first;
-  final equallyRanked = ranked.where(
-    (candidate) => candidate.score == best.score,
-  );
-  final ambiguous =
-      equallyRanked.map((candidate) => candidate.minor).toSet().length > 1;
-  if (best.score < 0) return null;
-  return _ExtractedAmount(
-    minor: best.minor,
-    currency: best.currency,
-    certain: !ambiguous,
-  );
+  return ranked;
 }
 
 String dedupeKey(RawNotification raw, ParseResult r) {

@@ -977,6 +977,22 @@ object PaymentOverlayManager {
         } else {
             amountEt.setText("")
         }
+        view.findViewById<View>(R.id.panel_amount_choices).visibility = View.GONE
+        if (amountMajor == null) {
+            val t = rawTitle.orEmpty()
+            val x = rawText.orEmpty()
+            if (t.isNotBlank() || x.isNotBlank()) {
+                renderAmountChoices(context, view, amountEt, t, x)
+            } else {
+                Thread {
+                    val raw = queryPendingRaw(context, pendingId) ?: return@Thread
+                    mainHandler.post {
+                        if (activeShow?.pendingId != pendingId) return@post
+                        renderAmountChoices(context, view, amountEt, raw.first, raw.second)
+                    }
+                }.start()
+            }
+        }
         fun applyAmountMask() {
             amountEt.visibility = if (amountMasked) View.GONE else View.VISIBLE
             amountMaskedTv.visibility = if (amountMasked) View.VISIBLE else View.GONE
@@ -1301,6 +1317,82 @@ object PaymentOverlayManager {
             null,
             if (selected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL,
         )
+    }
+
+    /** 金额未定且通知里有 ≥2 个候选金额时，在金额下方列出供点选。 */
+    private fun renderAmountChoices(
+        context: Context,
+        root: View,
+        amountEt: EditText,
+        rawTitle: String,
+        rawBody: String,
+    ) {
+        val panel = root.findViewById<View>(R.id.panel_amount_choices)
+        val container = root.findViewById<LinearLayout>(R.id.container_amount_choices)
+        container.removeAllViews()
+        val choices = NativeCaptureIngest.amountCandidates(rawTitle, rawBody)
+        if (choices.size < 2) {
+            panel.visibility = View.GONE
+            return
+        }
+        val density = context.resources.displayMetrics.density
+        val chips = mutableListOf<Pair<TextView, Int>>()
+        fun repaint() {
+            val typed = parseAmountMinorFrom(amountEt)
+            for ((chip, minor) in chips) paintChipSelected(chip, typed == minor)
+        }
+        for ((minor, ccy) in choices) {
+            val chip = TextView(context).apply {
+                text = formatMajor(ccy, NativeCaptureIngest.fromMinor(ccy, minor))
+                textSize = 13f
+                maxLines = 1
+                gravity = Gravity.CENTER
+                setPadding(
+                    (12 * density).toInt(),
+                    (6 * density).toInt(),
+                    (12 * density).toInt(),
+                    (6 * density).toInt(),
+                )
+                setBackgroundResource(R.drawable.centli_overlay_chip)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { marginEnd = (6 * density).toInt() }
+                setOnClickListener {
+                    if (ccy != overlayCurrency) overlayCurrency = ccy
+                    amountEt.setText(formatMajor(ccy, NativeCaptureIngest.fromMinor(ccy, minor)))
+                    amountEt.setSelection(amountEt.text.length)
+                    repaint()
+                }
+            }
+            container.addView(chip)
+            chips += chip to minor
+        }
+        amountEt.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) = repaint()
+        })
+        repaint()
+        panel.visibility = View.VISIBLE
+    }
+
+    private fun queryPendingRaw(context: Context, pendingId: String): Pair<String, String>? {
+        val db = openDb(context) ?: return null
+        return try {
+            db.rawQuery(
+                "SELECT raw_title, raw_text FROM pending_captures WHERE id=? LIMIT 1",
+                arrayOf(pendingId),
+            ).use { c ->
+                if (!c.moveToFirst()) null
+                else c.getString(0).orEmpty() to c.getString(1).orEmpty()
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "queryPendingRaw failed", e)
+            null
+        } finally {
+            try { db.close() } catch (_: Exception) {}
+        }
     }
 
     private fun paintInlineCategorySelection() {

@@ -184,6 +184,7 @@ object NativeCaptureIngest {
             val pushTitle = when {
                 lockOn -> "待确认记账"
                 amountMinor != null -> "待确认 ${formatYuan(currency, amountMinor)}"
+                amountCandidates(title, text).size >= 2 -> "待确认 · 多个金额待选"
                 else -> "待确认"
             }
             val pushBody = if (lockOn) null else merchant
@@ -218,6 +219,8 @@ object NativeCaptureIngest {
                 sourcePkg = pkg,
                 merchant = merchant,
                 direction = direction,
+                rawTitle = title,
+                rawText = text,
             )
             MainActivity.notifyPendingDbChanged()
             Log.i(TAG, "inserted pending $id dedupe=$dedupe")
@@ -675,17 +678,41 @@ object NativeCaptureIngest {
         return Parsed(null, "CNY", guessMerchant(title, text))
     }
 
-    private fun parseAmountWith(
+    /**
+     * 通知里可能是交易金额的数字（去重；可信度高、出现早的在前）。
+     * 用于「识别到多个金额」时让用户点选；被余额 / 优惠等排除的数字不返回。
+     */
+    fun amountCandidates(title: String, text: String, max: Int = 5): List<Pair<Int, String>> {
+        val body = "$title\n$text"
+        val scored = mutableListOf<ScoredAmount>()
+        scored += scoreAmounts(body, AMOUNT, symbolPrefix = true)
+        scored += scoreAmounts(body, AMOUNT_YUAN, symbolPrefix = false)
+        scored += scoreAmounts(body, AMOUNT_SEMANTIC, symbolPrefix = false)
+        val out = mutableListOf<Pair<Int, String>>()
+        for (s in scored.filter { it.score >= 0 && !it.nearExcluded && it.minor > 0 }
+            .sortedWith(compareByDescending<ScoredAmount> { it.score }.thenBy { it.start })) {
+            if (out.any { it.first == s.minor && it.second == s.currency }) continue
+            out += s.minor to s.currency
+            if (out.size >= max) break
+        }
+        return out
+    }
+
+    private data class ScoredAmount(
+        val start: Int,
+        val minor: Int,
+        val currency: String,
+        val score: Int,
+        val nearExcluded: Boolean,
+    )
+
+    private fun scoreAmounts(
         body: String,
         pattern: Pattern,
-        title: String,
-        text: String,
         symbolPrefix: Boolean,
-    ): Parsed? {
+    ): List<ScoredAmount> {
         val m = pattern.matcher(body)
-        var best: Parsed? = null
-        var bestScore = Int.MIN_VALUE
-        var ambiguous = false
+        val out = mutableListOf<ScoredAmount>()
         var previousEnd = 0
         while (m.find()) {
             val end = m.end()
@@ -705,13 +732,17 @@ object NativeCaptureIngest {
                 "CNY"
             }
             val context = body.substring(previousEnd, m.start())
-            val label = Regex(
+            val labelMatch = Regex(
                 "本次支付|本次付款|实际支付|实际付款|实付金额|实付款|实付|支付金额|付款金额|" +
                     "扣款金额|消费金额|转账金额|收款金额|退款金额|到账金额|收入金额|支出金额|" +
                     "已付款|已支付|已扣款|付款成功|支付成功",
-            ).findAll(context).lastOrNull()?.value
-            val excluded = Regex("余额|原价|优惠|立减|省下|应付|商品总价|商品金额|积分|返现")
-                .containsMatchIn(context)
+            ).findAll(context).lastOrNull()
+            val label = labelMatch?.value
+            val excludeRe = Regex("余额|原价|优惠|立减|省下|应付|商品总价|商品金额|积分|返现")
+            val excluded = excludeRe.containsMatchIn(context)
+            val nearExcluded = excludeRe.containsMatchIn(
+                if (labelMatch == null) context else context.substring(labelMatch.range.last + 1),
+            )
             val score = when {
                 excluded && label == null -> -4
                 label in setOf(
@@ -722,25 +753,30 @@ object NativeCaptureIngest {
                 label in setOf("已付款", "已支付", "已扣款", "付款成功", "支付成功") -> 4
                 else -> 0
             }
-            val candidateMinor = toMinor(currency, major)
-            if (score > bestScore) {
-                bestScore = score
-                best = Parsed(candidateMinor, currency, guessMerchant(title, text))
-                ambiguous = false
-            } else if (score == bestScore && best?.let {
-                    it.amountMinor != candidateMinor || it.currency != currency
-                } == true
-            ) {
-                ambiguous = true
-            }
+            out += ScoredAmount(m.start(), toMinor(currency, major), currency, score, nearExcluded)
             previousEnd = m.end()
         }
+        return out
+    }
+
+    private fun parseAmountWith(
+        body: String,
+        pattern: Pattern,
+        title: String,
+        text: String,
+        symbolPrefix: Boolean,
+    ): Parsed? {
+        val scored = scoreAmounts(body, pattern, symbolPrefix)
+        if (scored.isEmpty()) return null
+        val bestScore = scored.maxOf { it.score }
         if (bestScore < 0) return null
-        if (ambiguous) {
-            val selected = best ?: return null
-            return Parsed(null, selected.currency, selected.merchant, certain = false)
+        val top = scored.filter { it.score == bestScore }
+        val first = top.first()
+        val merchant = guessMerchant(title, text)
+        if (top.any { it.minor != first.minor || it.currency != first.currency }) {
+            return Parsed(null, first.currency, merchant, certain = false)
         }
-        return best
+        return Parsed(first.minor, first.currency, merchant)
     }
 
     private fun detectCurrency(body: String, start: Int, end: Int, matched: String): String {

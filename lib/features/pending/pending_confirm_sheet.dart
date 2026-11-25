@@ -96,8 +96,15 @@ class _ConfirmPendingSheetState extends ConsumerState<_ConfirmPendingSheet> {
   List<Category> _categories = const [];
   String? _directionOverride;
   var _busy = false;
+  List<({int minor, String currency})> _amountChoices = const [];
 
   PendingCapture get c => widget.capture;
+
+  int? get _typedAmountMinor {
+    final major = double.tryParse(_amountCtrl.text.trim().replaceAll(',', ''));
+    if (major == null) return null;
+    return toMinor(c.currency ?? 'CNY', major);
+  }
 
   /// 先看用户在弹窗里改过的类型，再看持久化方向，最后重新解析。
   String get _direction {
@@ -148,6 +155,17 @@ class _ConfirmPendingSheetState extends ConsumerState<_ConfirmPendingSheet> {
           ? ''
           : fromMinor(ccy, c.amountMinor!).toStringAsFixed(ccy == 'JPY' ? 0 : 2),
     );
+    _amountCtrl.addListener(() {
+      if (_amountChoices.isNotEmpty && mounted) setState(() {});
+    });
+    if (c.amountMinor == null || c.parseOk == 0) {
+      final choices = notificationAmountCandidates(
+        c.rawTitle ?? '',
+        c.rawText,
+        defaultCcy: ccy,
+      );
+      if (choices.length >= 2) _amountChoices = choices;
+    }
     final seedNote = () {
       final base = (c.note ?? '').trim();
       if (isRefundSignal(
@@ -531,6 +549,37 @@ class _ConfirmPendingSheetState extends ConsumerState<_ConfirmPendingSheet> {
                 ),
               ],
             ),
+            if (_amountChoices.isNotEmpty) ...[
+              const SizedBox(height: CentliSpacing.dense),
+              Text(
+                '识别到多个金额，点选实际交易金额',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  for (final choice in _amountChoices)
+                    ChoiceChip(
+                      key: ValueKey('confirm_amount_choice_${choice.minor}'),
+                      label: Text(formatMinor(choice.currency, choice.minor)),
+                      selected: _typedAmountMinor == choice.minor,
+                      onSelected: _busy
+                          ? null
+                          : (_) => setState(() {
+                                _amountCtrl.text =
+                                    fromMinor(choice.currency, choice.minor)
+                                        .toStringAsFixed(
+                                  choice.currency == 'JPY' ? 0 : 2,
+                                );
+                              }),
+                    ),
+                ],
+              ),
+            ],
             const SizedBox(height: CentliSpacing.item + 2),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,

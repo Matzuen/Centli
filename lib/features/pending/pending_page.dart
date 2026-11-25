@@ -486,11 +486,13 @@ class _PendingCardState extends ConsumerState<_PendingCard> {
   bool _expanded = false;
   bool _categoryFallback = false;
   bool _accountFallback = false;
+  List<({int minor, String currency})> _amountChoices = const [];
   PendingCapture get c => widget.capture;
 
   @override
   void initState() {
     super.initState();
+    _amountChoices = _computeAmountChoices();
     _noteCtrl = TextEditingController(text: c.note ?? '');
     final ccy = c.currency ?? 'CNY';
     final amt = c.amountMinor;
@@ -512,6 +514,68 @@ class _PendingCardState extends ConsumerState<_PendingCard> {
         oldWidget.capture.id != widget.capture.id) {
       _applySuggestions();
     }
+    if (oldWidget.capture.id != widget.capture.id ||
+        oldWidget.capture.rawText != widget.capture.rawText) {
+      _amountChoices = _computeAmountChoices();
+    }
+  }
+
+  /// 金额未定（为空或解析不唯一）时，通知里出现的候选金额。
+  List<({int minor, String currency})> _computeAmountChoices() {
+    if (c.amountMinor != null && c.parseOk == 1) return const [];
+    final choices = notificationAmountCandidates(
+      c.rawTitle ?? '',
+      c.rawText,
+      defaultCcy: c.currency ?? 'CNY',
+    );
+    return choices.length >= 2 ? choices : const [];
+  }
+
+  int? get _typedAmountMinor {
+    final major = double.tryParse(_amountCtrl.text.trim().replaceAll(',', ''));
+    if (major == null) return null;
+    return toMinor(c.currency ?? 'CNY', major);
+  }
+
+  void _pickAmountChoice(({int minor, String currency}) choice) {
+    setState(() {
+      _amountCtrl.text = fromMinor(choice.currency, choice.minor)
+          .toStringAsFixed(choice.currency == 'JPY' ? 0 : 2);
+    });
+  }
+
+  Widget _amountChoiceRow(BuildContext context) {
+    final picked = _typedAmountMinor;
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: CentliSpacing.item),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '识别到多个金额，点选实际交易金额',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              for (final choice in _amountChoices)
+                ChoiceChip(
+                  key: ValueKey('pending_amount_${c.id}_${choice.minor}'),
+                  label: Text(formatMinor(choice.currency, choice.minor)),
+                  selected: picked == choice.minor,
+                  visualDensity: VisualDensity.compact,
+                  onSelected: _busy ? null : (_) => _pickAmountChoice(choice),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 
   void _applySuggestions() {
@@ -668,7 +732,9 @@ class _PendingCardState extends ConsumerState<_PendingCard> {
     final ccy = c.currency ?? 'CNY';
     final raw = _amountCtrl.text.trim();
     if (raw.isEmpty) {
-      if (c.amountMinor == null) return '金额未知';
+      if (c.amountMinor == null) {
+        return _amountChoices.isNotEmpty ? '待选金额' : '金额未知';
+      }
       return formatMinor(ccy, c.amountMinor!);
     }
     final major = double.tryParse(raw.replaceAll(',', ''));
@@ -734,6 +800,7 @@ class _PendingCardState extends ConsumerState<_PendingCard> {
                         fontWeight: FontWeight.w600,
                       ),
                 ),
+                if (_amountChoices.isNotEmpty) _amountChoiceRow(context),
                 if (_categoryFallback || _accountFallback)
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
@@ -797,6 +864,7 @@ class _PendingCardState extends ConsumerState<_PendingCard> {
                   ),
                   onChanged: (_) => setState(() {}),
                 ),
+                if (_amountChoices.isNotEmpty) _amountChoiceRow(context),
                 const SizedBox(height: CentliSpacing.item),
                 TextField(
                   controller: _noteCtrl,

@@ -2287,9 +2287,16 @@ class _HomePendingSlide extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final ccy = c.currency ?? 'CNY';
-    final amount = c.amountMinor == null
-        ? '金额未知'
-        : formatMinor(ccy, c.amountMinor!, hide: hide);
+    final amount = c.amountMinor != null
+        ? formatMinor(ccy, c.amountMinor!, hide: hide)
+        : notificationAmountCandidates(
+                c.rawTitle ?? '',
+                c.rawText,
+                defaultCcy: ccy,
+              ).length >=
+              2
+        ? '多个金额 · 点入账选择'
+        : '金额未知';
     final direction = pendingDirectionLabel(_captureDirection(c));
     final when = c.happenAt == null
         ? null

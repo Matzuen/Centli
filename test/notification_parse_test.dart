@@ -640,4 +640,28 @@ void main() {
       expect(NotiTemplate.normalizeDirection('nope'), 'out');
     });
   });
+
+  group('notificationAmountCandidates', () {
+    test('lists every equally plausible amount for user pick', () {
+      final r = parseNotification(
+        const RawNotification(
+          pkg: 'com.tencent.mm',
+          title: '微信支付',
+          text: '消费 ¥12.00，另 ¥30.50',
+          whenMs: 1,
+        ),
+      );
+      expect(r.ok, isFalse);
+      final choices = notificationAmountCandidates('微信支付', '消费 ¥12.00，另 ¥30.50');
+      expect(choices.map((c) => c.minor), [1200, 3050]);
+    });
+
+    test('drops balance / discount figures and dedupes', () {
+      final choices = notificationAmountCandidates(
+        '支付成功',
+        '账户余额 ¥1,256.00，本次支付 ¥28.00，¥28.00',
+      );
+      expect(choices.map((c) => c.minor), [2800]);
+    });
+  });
 }
