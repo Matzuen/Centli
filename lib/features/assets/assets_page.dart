@@ -15,6 +15,7 @@ import '../../data/db/database_provider.dart';
 import '../security/app_lock_controller.dart';
 import 'asset_balance_import.dart';
 import '../../core/widgets/glass.dart';
+import '../../core/widgets/ledger_switcher.dart';
 
 final _accountsProvider = StreamProvider.family<List<Account>, String>((
   ref,
@@ -132,7 +133,13 @@ class _AssetsPageState extends ConsumerState<AssetsPage> {
                           style: Theme.of(context).textTheme.headlineSmall
                               ?.copyWith(fontWeight: FontWeight.w800),
                         ),
-                        const Spacer(),
+                        const SizedBox(width: 10),
+                        const Expanded(
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: CentliLedgerSwitcher.pill(),
+                          ),
+                        ),
                         if (!_showArchived) ...[
                           IconButton(
                             tooltip: '截图识别资产',

@@ -13,6 +13,7 @@ import '../../platform/home_widget/centli_home_widget_sync.dart';
 import '../../platform/notifications/notification_listener_stub.dart';
 
 import '../../core/widgets/glass.dart';
+import '../../core/widgets/ledger_switcher.dart';
 
 
 class MePage extends ConsumerWidget {
@@ -29,10 +30,16 @@ class MePage extends ConsumerWidget {
         child: ListView(
           padding: CentliSpacing.pagePaddingNav,
           children: [
-            Text(
-              '我的',
-              style: Theme.of(context).textTheme.headlineSmall
-                  ?.copyWith(fontWeight: FontWeight.w800),
+            Row(
+              children: [
+                Text(
+                  '我的',
+                  style: Theme.of(context).textTheme.headlineSmall
+                      ?.copyWith(fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(width: 10),
+                const Flexible(child: CentliLedgerSwitcher.pill()),
+              ],
             ),
             const SizedBox(height: CentliSpacing.section),
             CentliSoftCard(

@@ -6,6 +6,7 @@ import '../../core/utils/date_range.dart';
 import '../../core/utils/money.dart';
 import '../../core/widgets/centli_error_state.dart';
 import '../../core/widgets/date_range_control.dart';
+import '../../core/widgets/ledger_switcher.dart';
 import '../../data/db/centli_database.dart';
 import '../../data/db/database_provider.dart';
 import '../security/app_lock_controller.dart';
@@ -139,7 +140,16 @@ class StatsPage extends ConsumerWidget {
     final kind = ref.watch(statsBreakdownKindProvider);
 
     return CentliGradientScaffold(
-      appBar: AppBar(title: const Text('统计')),
+      appBar: AppBar(
+        titleSpacing: CentliSpacing.pageH,
+        title: const Row(
+          children: [
+            Text('统计'),
+            SizedBox(width: 10),
+            Flexible(child: CentliLedgerSwitcher.pill()),
+          ],
+        ),
+      ),
       body: ledgerAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => CentliErrorState(

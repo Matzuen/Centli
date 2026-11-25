@@ -28,6 +28,7 @@ import '../../platform/notifications/noti_template_store.dart';
 import '../pending/pending_confirm_sheet.dart';
 import '../pending/quick_exclude_filter.dart';
 import '../../core/widgets/glass.dart';
+import '../../core/widgets/ledger_switcher.dart';
 
 /// 首页轮播：只收「解析成功、可直接确认」的待入账。
 final _homePendingOkProvider =
@@ -72,10 +73,6 @@ final _homeBudgetProgressProvider =
 
 final homeRangeProvider = StateProvider<DateRangeWindow>((ref) {
   return DateRangeWindow.lastDays(days: 30);
-});
-
-final _ledgersListProvider = StreamProvider<List<Ledger>>((ref) {
-  return ref.watch(databaseProvider).watchAllLedgers();
 });
 
 /// 首页预算条开关（跟随 app_settings 流，设置页改完即生效）。
@@ -285,31 +282,6 @@ class _HomePageState extends ConsumerState<HomePage> {
     );
   }
 
-  Future<void> _pickLedger({
-    required BuildContext anchorContext,
-    required String currentId,
-    required List<Ledger> ledgers,
-  }) async {
-    if (ledgers.isEmpty) return;
-    final id = await showGlassMenu<String>(
-      context: context,
-      anchorContext: anchorContext,
-      alignEnd: false,
-      maxWidth: 260,
-      items: [
-        for (final ledger in ledgers)
-          CentliMenuItem(
-            value: ledger.id,
-            label: ledger.name,
-            selected: ledger.id == currentId,
-          ),
-      ],
-    );
-    if (id == null || id == currentId || !mounted) return;
-    await ref.read(databaseProvider).setCurrentLedgerId(id);
-    ref.invalidate(currentLedgerProvider);
-  }
-
   @override
   Widget build(BuildContext context) {
     final ledgerAsync = ref.watch(currentLedgerProvider);
@@ -461,56 +433,14 @@ class _HomePageState extends ConsumerState<HomePage> {
               );
               final showBudget =
                   ref.watch(homeShowBudgetCardProvider).valueOrNull ?? true;
-              final ledgers =
-                  ref.watch(_ledgersListProvider).valueOrNull ??
-                  const <Ledger>[];
-
               return Column(
                 children: [
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
                     child: Row(
                       children: [
-                        Flexible(
-                          child: Builder(
-                            builder: (anchorCtx) => Tooltip(
-                              message: '切换记账本',
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(8),
-                                onTap: () => _pickLedger(
-                                  anchorContext: anchorCtx,
-                                  currentId: ledgerId,
-                                  ledgers: ledgers,
-                                ),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 4,
-                                    horizontal: 2,
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      Flexible(
-                                        child: Text(
-                                          ledger.name,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .titleLarge,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 2),
-                                      Icon(
-                                        Icons.keyboard_arrow_down_rounded,
-                                        size: 22,
-                                        color: scheme.onSurfaceVariant,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
+                        const Flexible(
+                          child: CentliLedgerSwitcher.title(),
                         ),
                         const Spacer(),
                         IconButton(
