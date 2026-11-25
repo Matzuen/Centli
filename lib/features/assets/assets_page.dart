@@ -12,6 +12,8 @@ import '../../core/utils/money.dart';
 import '../../core/utils/fx.dart';
 import '../../data/db/centli_database.dart';
 import '../../data/db/database_provider.dart';
+import '../ledger/account_picker_sheet.dart';
+import '../ledger/bookkeeping_sheet.dart';
 import '../security/app_lock_controller.dart';
 import 'asset_balance_import.dart';
 import '../../core/widgets/glass.dart';
@@ -84,6 +86,62 @@ const kAssetsDonutColors = <Color>[
   Color(0xFF66BB6A),
   Color(0xFFAB47BC),
 ];
+
+/// 净资产卡下方的三个快捷操作：转账 / 记余额 / 添加账户。
+class _AssetQuickActions extends StatelessWidget {
+  const _AssetQuickActions({
+    required this.onTransfer,
+    required this.onRecordBalance,
+    required this.onAdd,
+  });
+
+  final VoidCallback onTransfer;
+  final VoidCallback onRecordBalance;
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget action(Key key, IconData icon, String label, VoidCallback onTap) {
+      return Expanded(
+        child: OutlinedButton.icon(
+          key: key,
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(0, 44),
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+          ),
+          onPressed: onTap,
+          icon: Icon(icon, size: 18),
+          label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+        ),
+      );
+    }
+
+    return Row(
+      children: [
+        action(
+          const Key('assets_action_transfer'),
+          Icons.swap_horiz_rounded,
+          '转账',
+          onTransfer,
+        ),
+        const SizedBox(width: 8),
+        action(
+          const Key('assets_action_balance'),
+          Icons.edit_note_rounded,
+          '记余额',
+          onRecordBalance,
+        ),
+        const SizedBox(width: 8),
+        action(
+          const Key('assets_action_add'),
+          Icons.add_rounded,
+          '添加账户',
+          onAdd,
+        ),
+      ],
+    );
+  }
+}
 
 class _AssetsPageState extends ConsumerState<AssetsPage> {
   bool _showArchived = false;
@@ -294,6 +352,26 @@ class _AssetsPageState extends ConsumerState<AssetsPage> {
                                 ],
                               ),
                             ),
+                            if (!_showArchived && cardAccounts.isNotEmpty) ...[
+                              const SizedBox(height: CentliSpacing.item),
+                              _AssetQuickActions(
+                                onTransfer: () => showBookkeepingSheet(
+                                  context,
+                                  initialType: 'transfer',
+                                ),
+                                onRecordBalance: () => _recordBalance(
+                                  ledgerId: ledgerId,
+                                  accounts: cardAccounts,
+                                  types: typesAsync.valueOrNull ??
+                                      const <AssetType>[],
+                                ),
+                                onAdd: () => showAccountEditor(
+                                  context,
+                                  ref,
+                                  ledgerId: ledgerId,
+                                ),
+                              ),
+                            ],
                             const SizedBox(height: CentliSpacing.section),
                             if (typeSlices.isNotEmpty)
                               _AssetAnalysisCard(
@@ -363,6 +441,29 @@ class _AssetsPageState extends ConsumerState<AssetsPage> {
           },
         ),
       ),
+    );
+  }
+
+  /// 「记余额」：先选账户，再打开编辑框填当前余额（保存时记一笔余额校正）。
+  Future<void> _recordBalance({
+    required String ledgerId,
+    required List<Account> accounts,
+    required List<AssetType> types,
+  }) async {
+    final id = await showAccountPickerSheet(
+      context,
+      accounts: accounts,
+      assetTypes: types,
+      title: '记哪个账户的余额',
+    );
+    if (id == null || !mounted) return;
+    final account = accounts.where((a) => a.id == id).firstOrNull;
+    if (account == null) return;
+    await showAccountEditor(
+      context,
+      ref,
+      ledgerId: ledgerId,
+      existing: account,
     );
   }
 
