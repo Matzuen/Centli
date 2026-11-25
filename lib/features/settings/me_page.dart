@@ -90,7 +90,7 @@ class MePage extends ConsumerWidget {
                       ),
                     ),
                   ),
-                  const Icon(Icons.chevron_right),
+                  const CentliChromeIcon(CentliChromeIconData.chevRight),
                 ],
               ),
             ),
@@ -104,7 +104,7 @@ class MePage extends ConsumerWidget {
                   Builder(
                     builder: (tileCtx) => _tile(
                       tileCtx,
-                      icon: Icons.palette_outlined,
+                      icon: CentliChromeIconData.palette,
                       title: '主题',
                       subtitle: _themeLabel(ref),
                       onTap: () => _pickTheme(tileCtx, ref),
@@ -113,7 +113,7 @@ class MePage extends ConsumerWidget {
                   const Divider(height: 1),
                   _tile(
                     context,
-                    icon: Icons.lock_outline,
+                    icon: CentliChromeIconData.lock,
                     title: '安全',
                     subtitle: '资产锁 · PIN / 生物识别',
                     onTap: () => context.push('/me/security'),
@@ -121,14 +121,14 @@ class MePage extends ConsumerWidget {
                   const Divider(height: 1),
                   _tile(
                     context,
-                    icon: Icons.menu_book_outlined,
+                    icon: CentliChromeIconData.book,
                     title: '记账本管理',
                     onTap: () => context.push('/me/ledgers'),
                   ),
                   const Divider(height: 1),
                   _tile(
                     context,
-                    icon: Icons.category_outlined,
+                    icon: CentliChromeIconData.grid,
                     title: '分类管理',
                     subtitle: '支出 / 收入 / 转账分类',
                     onTap: () => context.push('/me/categories'),
@@ -136,7 +136,7 @@ class MePage extends ConsumerWidget {
                   const Divider(height: 1),
                   _tile(
                     context,
-                    icon: Icons.account_tree_outlined,
+                    icon: CentliChromeIconData.split,
                     title: '子交易管理',
                     subtitle: 'AA / 退款 / 手续费等附加类型',
                     onTap: () => context.push('/me/sub-transactions'),
@@ -144,7 +144,7 @@ class MePage extends ConsumerWidget {
                   const Divider(height: 1),
                   _tile(
                     context,
-                    icon: Icons.tune_outlined,
+                    icon: CentliChromeIconData.filter,
                     title: '记账偏好',
                     subtitle: '首页展示 · 记忆回填 · 删除确认',
                     onTap: () => context.push('/me/bookkeeping-prefs'),
@@ -159,7 +159,7 @@ class MePage extends ConsumerWidget {
                 children: [
                   _tile(
                     context,
-                    icon: Icons.widgets_outlined,
+                    icon: CentliChromeIconData.widget,
                     title: '桌面小组件',
                     subtitle: CentliHomeWidgetSync.supported
                         ? '今日支出 · 待确认'
@@ -184,7 +184,7 @@ class MePage extends ConsumerWidget {
                   const Divider(height: 1),
                   _tile(
                     context,
-                    icon: Icons.currency_exchange,
+                    icon: CentliChromeIconData.fx,
                     title: '汇率',
                     subtitle: '手动 + 远程日频；折算为本位币',
                     onTap: () => context.push('/me/fx'),
@@ -199,7 +199,7 @@ class MePage extends ConsumerWidget {
                 children: [
                   _tile(
                     context,
-                    icon: Icons.folder_special_outlined,
+                    icon: CentliChromeIconData.cloud,
                     title: '备份设置',
                     subtitle: '目录 · 频率 · 立即备份',
                     onTap: () => context.push('/me/backup'),
@@ -207,7 +207,7 @@ class MePage extends ConsumerWidget {
                   const Divider(height: 1),
                   _tile(
                     context,
-                    icon: Icons.import_export,
+                    icon: CentliChromeIconData.export,
                     title: '导出',
                     subtitle: '手动 JSON / Excel 分享',
                     onTap: () => context.push('/me/export'),
@@ -215,7 +215,7 @@ class MePage extends ConsumerWidget {
                   const Divider(height: 1),
                   _tile(
                     context,
-                    icon: Icons.settings_backup_restore,
+                    icon: CentliChromeIconData.import,
                     title: '导入',
                     subtitle: '从 JSON 还原',
                     onTap: () => context.push('/me/import'),
@@ -223,7 +223,7 @@ class MePage extends ConsumerWidget {
                   const Divider(height: 1),
                   _tile(
                     context,
-                    icon: Icons.delete_outline,
+                    icon: CentliChromeIconData.trash,
                     title: '回收站',
                     subtitle: '恢复已删除流水',
                     onTap: () => context.push('/me/recycle'),
@@ -231,7 +231,7 @@ class MePage extends ConsumerWidget {
                   const Divider(height: 1),
                   _tile(
                     context,
-                    icon: Icons.history_outlined,
+                    icon: CentliChromeIconData.history,
                     title: '已忽略通知',
                     subtitle: '查看 / 恢复待确认',
                     onTap: () => context.push('/home/pending?tab=ignored'),
@@ -250,7 +250,7 @@ class MePage extends ConsumerWidget {
                       final v = snap.data ?? '…';
                       return _tile(
                         context,
-                        icon: Icons.info_outline,
+                        icon: CentliChromeIconData.info,
                         title: '关于 Centli',
                         subtitle: '版本 $v',
                         onTap: () => context.push('/me/about'),
@@ -260,7 +260,7 @@ class MePage extends ConsumerWidget {
                   const Divider(height: 1),
                   _tile(
                     context,
-                    icon: Icons.tour_outlined,
+                    icon: CentliChromeIconData.spark,
                     title: '重新查看引导',
                     subtitle: '记账本 → 资产账户 → 开自动记账',
                     onTap: () async {
@@ -296,17 +296,17 @@ class MePage extends ConsumerWidget {
 
   Widget _tile(
     BuildContext context, {
-    required IconData icon,
+    required CentliChromeIconData icon,
     required String title,
     String? subtitle,
     required VoidCallback onTap,
     bool threeLine = false,
   }) {
     return ListTile(
-      leading: Icon(icon),
+      leading: CentliChromeIcon(icon),
       title: Text(title),
       subtitle: subtitle == null ? null : Text(subtitle),
-      trailing: const Icon(Icons.chevron_right),
+      trailing: const CentliChromeIcon(CentliChromeIconData.chevRight),
       isThreeLine: threeLine,
       onTap: onTap,
     );

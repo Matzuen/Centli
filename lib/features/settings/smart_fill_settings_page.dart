@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/icons/centli_chrome_icon.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -278,7 +279,7 @@ class _SmartFillSettingsPageState extends ConsumerState<SmartFillSettingsPage> {
                                   height: 16,
                                   child: CircularProgressIndicator(strokeWidth: 2),
                                 )
-                              : const Icon(Icons.wifi_tethering),
+                              : const CentliChromeIcon(CentliChromeIconData.bolt),
                           label: Text(_testing ? '测试中…' : '测试连接'),
                         ),
                       ),
@@ -447,10 +448,10 @@ class _SmartFillSettingsPageState extends ConsumerState<SmartFillSettingsPage> {
                       tooltip: _obscureKey ? '显示' : '隐藏',
                       onPressed: () =>
                           setState(() => _obscureKey = !_obscureKey),
-                      icon: Icon(
+                      icon: CentliChromeIcon(
                         _obscureKey
-                            ? Icons.visibility_outlined
-                            : Icons.visibility_off_outlined,
+                            ? CentliChromeIconData.eye
+                            : CentliChromeIconData.eyeOff,
                       ),
                     ),
                   ),
@@ -463,7 +464,7 @@ class _SmartFillSettingsPageState extends ConsumerState<SmartFillSettingsPage> {
                     alignment: Alignment.centerLeft,
                     child: TextButton.icon(
                       onPressed: _saving ? null : _clearKey,
-                      icon: const Icon(Icons.delete_outline),
+                      icon: const CentliChromeIcon(CentliChromeIconData.trash),
                       label: const Text('清除已保存的接口密钥'),
                     ),
                   ),

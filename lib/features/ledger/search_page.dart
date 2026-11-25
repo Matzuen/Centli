@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/icons/centli_chrome_icon.dart';
 import '../../core/utils/date_range.dart';
 import '../../core/utils/money.dart';
 import '../../core/widgets/date_range_control.dart';
@@ -233,8 +234,8 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                     padding: const EdgeInsets.only(bottom: 12),
                     children: [
                       ListTile(
-                        leading: Icon(
-                          Icons.apps,
+                        leading: CentliChromeIcon(
+                          CentliChromeIconData.grid,
                           color: scheme.onSurfaceVariant,
                         ),
                         title: const Text('全部分类'),
@@ -242,13 +243,17 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                       ),
                       for (final c in cats)
                         ListTile(
-                          leading: Icon(
-                            Icons.label_outline,
+                          leading: CentliChromeIcon(
+                            CentliChromeIconData.tag,
                             color: scheme.onSurfaceVariant,
                           ),
                           title: Text(c.name),
                           trailing: c.id == _categoryId
-                              ? Icon(Icons.check, color: scheme.primary)
+                              ? CentliChromeIcon(
+                                  CentliChromeIconData.check,
+                                  size: 20,
+                                  color: scheme.primary,
+                                )
                               : null,
                           onTap: () => Navigator.pop(ctx, c.id),
                         ),
@@ -294,8 +299,8 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                     padding: const EdgeInsets.only(bottom: 12),
                     children: [
                       ListTile(
-                        leading: Icon(
-                          Icons.apps,
+                        leading: CentliChromeIcon(
+                          CentliChromeIconData.grid,
                           color: scheme.onSurfaceVariant,
                         ),
                         title: const Text('全部资产账户'),
@@ -303,8 +308,8 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                       ),
                       for (final a in _accounts)
                         ListTile(
-                          leading: Icon(
-                            Icons.account_balance_wallet_outlined,
+                          leading: CentliChromeIcon(
+                            CentliChromeIconData.wallet,
                             color: scheme.onSurfaceVariant,
                           ),
                           title: Text(
@@ -312,7 +317,11 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                           ),
                           subtitle: Text(a.currency),
                           trailing: a.id == _accountId
-                              ? Icon(Icons.check, color: scheme.primary)
+                              ? CentliChromeIcon(
+                                  CentliChromeIconData.check,
+                                  size: 20,
+                                  color: scheme.primary,
+                                )
                               : null,
                           onTap: () => Navigator.pop(ctx, a.id),
                         ),
@@ -500,7 +509,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
           if (_hasText)
             IconButton(
               tooltip: '清空',
-              icon: const Icon(Icons.clear),
+              icon: const CentliChromeIcon(CentliChromeIconData.close),
               onPressed: () {
                 _controller.clear();
                 _runSearch('');
@@ -533,8 +542,8 @@ class _SearchPageState extends ConsumerState<SearchPage> {
           children: [
             FilterChip(
               key: const Key('search_quick_type'),
-              avatar: Icon(
-                Icons.swap_vert,
+              avatar: CentliChromeIcon(
+                CentliChromeIconData.swap,
                 size: 16,
                 color: hasType ? scheme.primary : scheme.onSurfaceVariant,
               ),
@@ -545,8 +554,8 @@ class _SearchPageState extends ConsumerState<SearchPage> {
             const SizedBox(width: 8),
             FilterChip(
               key: const Key('search_quick_category'),
-              avatar: Icon(
-                Icons.label_outline,
+              avatar: CentliChromeIcon(
+                CentliChromeIconData.tag,
                 size: 16,
                 color: _categoryId != null
                     ? scheme.primary
@@ -561,8 +570,8 @@ class _SearchPageState extends ConsumerState<SearchPage> {
             const SizedBox(width: 8),
             FilterChip(
               key: const Key('search_quick_account'),
-              avatar: Icon(
-                Icons.account_balance_wallet_outlined,
+              avatar: CentliChromeIcon(
+                CentliChromeIconData.wallet,
                 size: 16,
                 color: _accountId != null
                     ? scheme.primary
@@ -577,8 +586,8 @@ class _SearchPageState extends ConsumerState<SearchPage> {
             const SizedBox(width: 8),
             FilterChip(
               key: const Key('search_quick_date'),
-              avatar: Icon(
-                Icons.date_range,
+              avatar: CentliChromeIcon(
+                CentliChromeIconData.cal,
                 size: 16,
                 color: _range != null ? scheme.primary : scheme.onSurfaceVariant,
               ),
@@ -610,8 +619,8 @@ class _SearchPageState extends ConsumerState<SearchPage> {
             const SizedBox(width: 4),
             ActionChip(
               key: const Key('search_more_filters'),
-              avatar: Icon(
-                Icons.tune,
+              avatar: CentliChromeIcon(
+                CentliChromeIconData.filter,
                 size: 16,
                 color: scheme.onSurfaceVariant,
               ),
@@ -648,7 +657,11 @@ class _SearchPageState extends ConsumerState<SearchPage> {
               ListTile(
                 title: Text(opt.$2),
                 trailing: (opt.$1.isEmpty ? null : opt.$1) == _type
-                    ? Icon(Icons.check, color: Theme.of(ctx).colorScheme.primary)
+                    ? CentliChromeIcon(
+                        CentliChromeIconData.check,
+                        size: 20,
+                        color: Theme.of(ctx).colorScheme.primary,
+                      )
                     : null,
                 onTap: () => Navigator.pop(ctx, opt.$1),
               ),
@@ -734,7 +747,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     }
     if (!_hasText && !_hasFilters) {
       return CentliEmptyState(
-        icon: Icons.search,
+        chromeIcon: CentliChromeIconData.search,
         title: '搜索账单',
         message: '输入备注 / 商户 / 金额，多个关键词用空格分开（命中任一即可）；'
             '也可以用上面的分类、资产账户、日期快捷筛选。',
@@ -746,7 +759,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     final rows = _results ?? const <Transaction>[];
     if (rows.isEmpty) {
       return CentliEmptyState(
-        icon: Icons.search_off_outlined,
+        chromeIcon: CentliChromeIconData.search,
         title: '无匹配账单',
         message: _keywords.length > 1
             ? '未找到含 ${_keywords.map((k) => '「$k」').join('、')} 任一关键词的账单，试试换词或放宽筛选。'
@@ -1005,12 +1018,12 @@ class _SearchFilterSheetState extends State<_SearchFilterSheet> {
                     if (_range != null)
                       IconButton(
                         tooltip: '清除',
-                        icon: const Icon(Icons.clear),
+                        icon: const CentliChromeIcon(CentliChromeIconData.close),
                         onPressed: () => setState(() => _range = null),
                       ),
                     IconButton(
                       tooltip: '选择',
-                      icon: const Icon(Icons.date_range),
+                      icon: const CentliChromeIcon(CentliChromeIconData.cal),
                       onPressed: () async {
                         final picked = await showCentliDateRangeSheet(
                           context,

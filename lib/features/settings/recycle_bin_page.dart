@@ -7,6 +7,7 @@ import '../../data/db/centli_database.dart';
 import '../../data/db/database_provider.dart';
 import '../../data/db/txn_tags.dart';
 import '../../app/theme.dart';
+import '../../core/icons/centli_chrome_icon.dart';
 import '../../core/widgets/centli_error_state.dart';
 import '../../core/widgets/centli_icon.dart';
 import '../../core/widgets/glass.dart';
@@ -88,12 +89,12 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
           if (!_selecting) ...[
             IconButton(
               tooltip: '多选',
-              icon: const Icon(Icons.checklist),
+              icon: const CentliChromeIcon(CentliChromeIconData.check),
               onPressed: () => setState(() => _selecting = true),
             ),
             IconButton(
               tooltip: '清空回收站',
-              icon: const Icon(Icons.delete_forever_outlined),
+              icon: const CentliChromeIcon(CentliChromeIconData.trash),
               onPressed: () => _purgeAll(context),
             ),
           ],
@@ -116,7 +117,7 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
             data: (items) {
               if (items.isEmpty) {
                 return CentliEmptyState(
-                  icon: Icons.delete_outline,
+                  chromeIcon: CentliChromeIconData.trash,
                   title: '回收站为空',
                   message: '删除流水后可在此查看详情并恢复。永久清空不可撤销。',
                 );
@@ -198,15 +199,15 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
                                 onPressed: _selected.isEmpty
                                     ? null
                                     : () => _batchRestore(context),
-                                icon: const Icon(Icons.restore),
+                                icon: const CentliChromeIcon(CentliChromeIconData.undo),
                               ),
                               IconButton(
                                 tooltip: '批量永久删除',
                                 onPressed: _selected.isEmpty
                                     ? null
                                     : () => _batchPurge(context),
-                                icon: Icon(
-                                  Icons.delete_forever,
+                                icon: CentliChromeIcon(
+                                  CentliChromeIconData.trash,
                                   color: Theme.of(context).colorScheme.error,
                                 ),
                               ),
@@ -535,14 +536,14 @@ class _DeletedDetailSheet extends StatelessWidget {
             FilledButton.icon(
               key: const Key('recycle_restore'),
               onPressed: () => Navigator.pop(context, 'undelete'),
-              icon: const Icon(Icons.restore),
+              icon: const CentliChromeIcon(CentliChromeIconData.undo),
               label: const Text('恢复这笔账单'),
             ),
             TextButton.icon(
               key: const Key('recycle_purge'),
               onPressed: () => Navigator.pop(context, 'purge'),
               style: TextButton.styleFrom(foregroundColor: scheme.error),
-              icon: const Icon(Icons.delete_forever),
+              icon: const CentliChromeIcon(CentliChromeIconData.trash),
               label: const Text('永久删除'),
             ),
           ],

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../icons/centli_chrome_icon.dart';
+
 /// 同时只允许一行处于滑开状态。
 class _TxnSwipeRegistry {
   _TxnSwipeRegistry._();
@@ -194,14 +196,14 @@ class TxnSwipeHostState extends State<TxnSwipeHost>
                       _TxnSwipeAction(
                         width: TxnSwipeHost.actionExtent,
                         color: const Color(0xFF546E7A),
-                        icon: Icons.copy_outlined,
+                        icon: CentliChromeIconData.clip,
                         label: '复制新建',
                         onTap: () => _runAction(widget.onCopy),
                       ),
                       _TxnSwipeAction(
                         width: TxnSwipeHost.actionExtent,
                         color: scheme.error,
-                        icon: Icons.delete_outline,
+                        icon: CentliChromeIconData.trash,
                         label: '删除',
                         onTap: () => _runAction(widget.onDelete),
                       ),
@@ -251,7 +253,7 @@ class _TxnSwipeAction extends StatelessWidget {
 
   final double width;
   final Color color;
-  final IconData icon;
+  final CentliChromeIconData icon;
   final String label;
   final VoidCallback onTap;
 
@@ -266,7 +268,7 @@ class _TxnSwipeAction extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, color: Colors.white, size: 22),
+              CentliChromeIcon(icon, color: Colors.white, size: 22),
               const SizedBox(height: 4),
               Text(
                 label,

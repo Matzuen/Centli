@@ -9,6 +9,7 @@ import '../../core/constants/currencies.dart';
 import '../../core/constants/pref_keys.dart';
 import '../../core/utils/money.dart';
 import '../../core/utils/amount_expr.dart';
+import '../../core/icons/centli_chrome_icon.dart';
 import '../../core/widgets/centli_icon.dart';
 import '../../data/db/centli_database.dart';
 import '../../data/db/txn_tags.dart';
@@ -947,14 +948,14 @@ class _BookkeepingSheetState extends ConsumerState<BookkeepingSheet> {
                   ),
                   trailing: IconButton(
                     tooltip: '删除',
-                    icon: const Icon(Icons.delete_outline),
+                    icon: const CentliChromeIcon(CentliChromeIconData.trash),
                     onPressed: () =>
                         Navigator.pop(ctx, _DraftSubAction.remove(i)),
                   ),
                   onTap: () => Navigator.pop(ctx, _DraftSubAction.edit(i)),
                 ),
               ListTile(
-                leading: const Icon(Icons.add),
+                leading: const CentliChromeIcon(CentliChromeIconData.plus),
                 title: const Text('再加一条'),
                 onTap: () => Navigator.pop(ctx, const _DraftSubAction.add()),
               ),
@@ -1207,7 +1208,7 @@ class _BookkeepingSheetState extends ConsumerState<BookkeepingSheet> {
                               child: _ChipScrollRow(
                                 children: [
                                   _MetaChip(
-                                    icon: Icons.schedule_rounded,
+                                    chromeIcon: CentliChromeIconData.cal,
                                     label: hide ? '**:**' : _happenAtLabel,
                                     onTap: _pickHappenAt,
                                   ),
@@ -1223,8 +1224,8 @@ class _BookkeepingSheetState extends ConsumerState<BookkeepingSheet> {
                                                 iconKey: cat.icon,
                                                 size: 16,
                                               ),
-                                        icon: cat == null
-                                            ? Icons.category_outlined
+                                        chromeIcon: cat == null
+                                            ? CentliChromeIconData.grid
                                             : null,
                                         label: cat?.name ?? '分类',
                                         onTap: _pickCategory,
@@ -1244,9 +1245,8 @@ class _BookkeepingSheetState extends ConsumerState<BookkeepingSheet> {
                                                   iconKey: acc.icon,
                                                   size: 16,
                                                 ),
-                                          icon: acc == null
-                                              ? Icons
-                                                    .account_balance_wallet_outlined
+                                          chromeIcon: acc == null
+                                              ? CentliChromeIconData.wallet
                                               : null,
                                           label: acc?.name ?? '资产账户',
                                           onTap: () =>
@@ -1267,7 +1267,7 @@ class _BookkeepingSheetState extends ConsumerState<BookkeepingSheet> {
                                                   iconKey: acc.icon,
                                                   size: 16,
                                                 ),
-                                          icon: Icons.south_west_rounded,
+                                          chromeIcon: CentliChromeIconData.arrOut,
                                           label: acc == null
                                               ? '转出'
                                               : '转出 · ${acc.name}',
@@ -1288,7 +1288,7 @@ class _BookkeepingSheetState extends ConsumerState<BookkeepingSheet> {
                                                   iconKey: acc.icon,
                                                   size: 16,
                                                 ),
-                                          icon: Icons.north_east_rounded,
+                                          chromeIcon: CentliChromeIconData.arrIn,
                                           label: acc == null
                                               ? '转入'
                                               : '转入 · ${acc.name}',
@@ -1299,7 +1299,7 @@ class _BookkeepingSheetState extends ConsumerState<BookkeepingSheet> {
                                     ),
                                   ],
                                   _MetaChip(
-                                    icon: Icons.sell_outlined,
+                                    chromeIcon: CentliChromeIconData.tag,
                                     label: _tags.isEmpty
                                         ? '标签'
                                         : (hide
@@ -1310,7 +1310,7 @@ class _BookkeepingSheetState extends ConsumerState<BookkeepingSheet> {
                                   if (widget.existing == null &&
                                       _type != 'transfer')
                                     _MetaChip(
-                                      icon: Icons.account_tree_outlined,
+                                      chromeIcon: CentliChromeIconData.split,
                                       label: _draftSubs.isEmpty
                                           ? '附加'
                                           : '附加 · ${_draftSubs.length}',
@@ -1353,8 +1353,8 @@ class _BookkeepingSheetState extends ConsumerState<BookkeepingSheet> {
                                       color: scheme.onSurfaceVariant,
                                     ),
                                     isDense: true,
-                                    prefixIcon: Icon(
-                                      Icons.edit_outlined,
+                                    prefixIcon: CentliChromeIcon(
+                                      CentliChromeIconData.edit,
                                       size: 16,
                                       color: scheme.onSurfaceVariant,
                                     ),
@@ -1436,13 +1436,13 @@ class _MetaChip extends StatelessWidget {
   const _MetaChip({
     required this.label,
     required this.onTap,
-    this.icon,
+    this.chromeIcon,
     this.leading,
   });
 
   final String label;
   final VoidCallback onTap;
-  final IconData? icon;
+  final CentliChromeIconData? chromeIcon;
   final Widget? leading;
 
   @override
@@ -1467,8 +1467,12 @@ class _MetaChip extends StatelessWidget {
               if (leading != null) ...[
                 leading!,
                 const SizedBox(width: 6),
-              ] else if (icon != null) ...[
-                Icon(icon, size: 16, color: scheme.onSurfaceVariant),
+              ] else if (chromeIcon != null) ...[
+                CentliChromeIcon(
+                  chromeIcon!,
+                  size: 16,
+                  color: scheme.onSurfaceVariant,
+                ),
                 const SizedBox(width: 6),
               ],
               ConstrainedBox(
@@ -1625,8 +1629,8 @@ class _Keypad extends StatelessWidget {
             onLongPress: k == '\u2713' ? onLongSubmit : null,
             child: Center(
               child: k == '\u232b'
-                  ? Icon(
-                      Icons.backspace_outlined,
+                  ? CentliChromeIcon(
+                      CentliChromeIconData.bksp,
                       size: 22,
                       color: _fg(context, k),
                     )

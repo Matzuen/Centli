@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/icons/centli_chrome_icon.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -231,14 +232,14 @@ class _SubTxnBodyState extends ConsumerState<_SubTxnBody> {
               style: const TextStyle(fontWeight: FontWeight.w700),
             ),
             subtitle: Text(positive ? '增加' : '减少'),
-            trailing: const Icon(Icons.chevron_right),
+            trailing: const CentliChromeIcon(CentliChromeIconData.chevRight, size: 20),
             onTap: _pickType,
           ),
           const Divider(height: 1),
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: acc == null
-                ? Icon(Icons.account_balance_wallet_outlined,
+                ? CentliChromeIcon(CentliChromeIconData.wallet,
                     color: scheme.onSurfaceVariant)
                 : CentliIconChip(
                     name: acc.name,
@@ -247,7 +248,7 @@ class _SubTxnBodyState extends ConsumerState<_SubTxnBody> {
                     size: 28,
                   ),
             title: Text(acc?.name ?? '选择账户'),
-            trailing: const Icon(Icons.chevron_right),
+            trailing: const CentliChromeIcon(CentliChromeIconData.chevRight, size: 20),
             onTap: _pickAccount,
           ),
           const Divider(height: 1),
@@ -255,7 +256,7 @@ class _SubTxnBodyState extends ConsumerState<_SubTxnBody> {
             contentPadding: EdgeInsets.zero,
             leading: Text(currencyFlag(_currency), style: const TextStyle(fontSize: 22)),
             title: Text('币种: $_currency'),
-            trailing: const Icon(Icons.chevron_right),
+            trailing: const CentliChromeIcon(CentliChromeIconData.chevRight, size: 20),
             onTap: _pickCurrency,
           ),
           const Divider(height: 1),
@@ -500,7 +501,7 @@ Future<SubTransactionType?> showSubTransactionTypePicker(
                     : CentliTheme.expenseRed,
               ),
               title: Text(t.name),
-              trailing: const Icon(Icons.chevron_right),
+              trailing: const CentliChromeIcon(CentliChromeIconData.chevRight, size: 20),
               onTap: () => Navigator.pop(ctx, t),
             ),
           const SizedBox(height: 12),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/theme.dart';
+import '../../core/icons/centli_chrome_icon.dart';
 import '../../core/utils/money.dart';
 import '../../core/widgets/centli_icon.dart';
 import '../../core/widgets/glass.dart';
@@ -361,8 +362,9 @@ class _ConfirmPendingSheetState extends ConsumerState<_ConfirmPendingSheet> {
                 ListTile(
                   title: Text(l.name),
                   trailing: l.id == _ledgerId
-                      ? Icon(
-                          Icons.check,
+                      ? CentliChromeIcon(
+                          CentliChromeIconData.check,
+                          size: 20,
                           color: Theme.of(ctx).colorScheme.primary,
                         )
                       : null,
@@ -558,7 +560,7 @@ class _ConfirmPendingSheetState extends ConsumerState<_ConfirmPendingSheet> {
                   ],
                   child: Chip(
                     label: Text(pendingDirectionLabel(_direction)),
-                    avatar: const Icon(Icons.unfold_more, size: 16),
+                    avatar: const CentliChromeIcon(CentliChromeIconData.chevDown, size: 16),
                     visualDensity: VisualDensity.compact,
                   ),
                 ),
@@ -730,7 +732,10 @@ class _ConfirmPendingSheetState extends ConsumerState<_ConfirmPendingSheet> {
                           height: 16,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Icon(Icons.check, size: 18),
+                      : const CentliChromeIcon(
+                          CentliChromeIconData.check,
+                          size: 18,
+                        ),
                   label: const Text('入账'),
                 ),
               ],

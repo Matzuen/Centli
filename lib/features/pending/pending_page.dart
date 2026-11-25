@@ -9,6 +9,7 @@ import 'package:intl/intl.dart';
 import '../../app/theme.dart';
 import '../../core/utils/money.dart';
 import '../../core/widgets/centli_icon.dart';
+import '../../core/icons/centli_chrome_icon.dart';
 import '../../core/widgets/glass.dart';
 import '../../core/widgets/picker_form_field.dart';
 import '../../data/db/centli_database.dart';
@@ -171,42 +172,42 @@ class _PendingPageBodyState extends ConsumerState<PendingPage> {
                 const CentliMenuItem(
                   value: 'confirm_all',
                   label: '全部按预填入账',
-                  icon: Icons.done_all_rounded,
+                  chromeIcon: CentliChromeIconData.check,
                 ),
               if (filter == 'pending' || filter == 'parse_failed')
                 const CentliMenuItem(
                   value: 'ignore_all',
                   label: '全部忽略',
-                  icon: Icons.playlist_remove_outlined,
+                  chromeIcon: CentliChromeIconData.close,
                 ),
               if (filter == 'ignored')
                 const CentliMenuItem(
                   value: 'clear_ignored',
                   label: '清空已忽略',
-                  icon: Icons.delete_sweep_outlined,
+                  chromeIcon: CentliChromeIconData.trash,
                 ),
               if (filter != 'ignored')
                 const CentliMenuItem(
                   value: 'screenshot',
                   label: '截图识别',
-                  icon: Icons.document_scanner_outlined,
+                  chromeIcon: CentliChromeIconData.scan,
                 ),
               if (filter != 'ignored')
                 const CentliMenuItem(
                   value: 'clipboard',
                   label: '从剪贴板导入',
-                  icon: Icons.content_paste_go_outlined,
+                  chromeIcon: CentliChromeIconData.clip,
                 ),
               const CentliMenuItem(
                 value: 'help',
                 label: '发出去没通知？',
-                icon: Icons.help_outline,
+                chromeIcon: CentliChromeIconData.info,
               ),
               if (kDebugMode)
                 const CentliMenuItem(
                   value: 'sample',
                   label: '添加示例通知',
-                  icon: Icons.science_outlined,
+                  chromeIcon: CentliChromeIconData.bolt,
                 ),
             ],
           ),
@@ -277,7 +278,7 @@ class _PendingPageBodyState extends ConsumerState<PendingPage> {
                                       ? '已确认入账的捕获会出现在这里。'
                                       : '切换上方筛选查看不同状态的捕获记录。';
                       return CentliEmptyState(
-                        icon: Icons.pending_actions_outlined,
+                        chromeIcon: CentliChromeIconData.inbox,
                         title: title,
                         message: msg,
                         action: filter == 'pending' || filter == 'parse_failed'
@@ -289,20 +290,25 @@ class _PendingPageBodyState extends ConsumerState<PendingPage> {
                                   FilledButton.tonalIcon(
                                     onPressed: () =>
                                         context.push('/me/auto'),
-                                    icon: const Icon(Icons.auto_awesome_outlined),
+                                    icon: const CentliChromeIcon(
+                                      CentliChromeIconData.spark,
+                                      size: 18,
+                                    ),
                                     label: const Text('自动记账'),
                                   ),
                                   OutlinedButton.icon(
                                     onPressed: () => importCaptureFromScreenshot(context, ref),
-                                    icon: const Icon(
-                                      Icons.document_scanner_outlined,
+                                    icon: const CentliChromeIcon(
+                                      CentliChromeIconData.scan,
+                                      size: 18,
                                     ),
                                     label: const Text('截图识别'),
                                   ),
                                   OutlinedButton.icon(
                                     onPressed: () => importCaptureFromClipboard(context, ref),
-                                    icon: const Icon(
-                                      Icons.content_paste_go_outlined,
+                                    icon: const CentliChromeIcon(
+                                      CentliChromeIconData.clip,
+                                      size: 18,
                                     ),
                                     label: const Text('剪贴板'),
                                   ),

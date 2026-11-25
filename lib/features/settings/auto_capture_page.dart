@@ -13,6 +13,7 @@ import '../../platform/notifications/notification_llm_parse.dart';
 import '../../platform/notifications/notification_parse.dart';
 import '../../platform/notifications/noti_template_store.dart';
 import '../../app/theme.dart';
+import '../../core/icons/centli_chrome_icon.dart';
 import '../../core/widgets/glass.dart';
 import '../../core/widgets/account_cascade_picker.dart';
 import 'preview_overlay_feedback.dart';
@@ -815,8 +816,8 @@ class _AutoCapturePageState extends ConsumerState<AutoCapturePage>
                 if (!supported) ...[
                   CentliSoftCard(
                     child: ListTile(
-                      leading: Icon(
-                        Icons.desktop_windows_outlined,
+                      leading: CentliChromeIcon(
+                        CentliChromeIconData.widget,
                         color: scheme.primary,
                       ),
                       title: const Text('当前平台不支持通知监听'),
@@ -852,14 +853,14 @@ class _AutoCapturePageState extends ConsumerState<AutoCapturePage>
                 const SizedBox(height: CentliSpacing.section),
                 CentliSoftCard(
                   child: ListTile(
-                    leading: const Icon(Icons.rule_outlined),
+                    leading: const CentliChromeIcon(CentliChromeIconData.filter),
                     title: const Text('识别规则'),
                     subtitle: Text(
                       _aiTraceHint.isEmpty
                           ? '内置 v$_templateVersion · 含 AI 反写规则与最近处理记录'
                           : _aiTraceHint,
                     ),
-                    trailing: const Icon(Icons.chevron_right),
+                    trailing: const CentliChromeIcon(CentliChromeIconData.chevRight, size: 20),
                     onTap: () async {
                       await context.push('/me/auto/rules');
                       if (mounted) await _reload(soft: true);
@@ -869,8 +870,7 @@ class _AutoCapturePageState extends ConsumerState<AutoCapturePage>
                 const SizedBox(height: CentliSpacing.section),
                 CentliSoftCard(
                   child: ListTile(
-                    leading: Icon(
-                      Icons.picture_in_picture_alt_outlined,
+                    leading: CentliChromeIcon(CentliChromeIconData.widget,
                       color: scheme.primary,
                     ),
                     title: const Text('支付悬浮窗'),
@@ -911,8 +911,7 @@ class _AutoCapturePageState extends ConsumerState<AutoCapturePage>
                   const SizedBox(height: CentliSpacing.dense),
                   CentliSoftCard(
                     child: ListTile(
-                      leading: Icon(
-                        Icons.bug_report_outlined,
+                      leading: CentliChromeIcon(CentliChromeIconData.info,
                         color: scheme.tertiary,
                       ),
                       title: Text(
@@ -925,7 +924,7 @@ class _AutoCapturePageState extends ConsumerState<AutoCapturePage>
                             ? '开发调试：构造假 pending，强制弹出与真支付相同的悬浮窗'
                             : '桌面为界面预览；真机 debug 为系统悬浮窗',
                       ),
-                      trailing: const Icon(Icons.chevron_right),
+                      trailing: const CentliChromeIcon(CentliChromeIconData.chevRight, size: 20),
                       onTap: _busy ? null : _previewPaymentOverlay,
                     ),
                   ),
@@ -933,10 +932,10 @@ class _AutoCapturePageState extends ConsumerState<AutoCapturePage>
                 const SizedBox(height: CentliSpacing.section),
                 CentliSoftCard(
                   child: ListTile(
-                    leading: Icon(
+                    leading: CentliChromeIcon(
                       _resurrectScheduled
-                          ? Icons.autorenew
-                          : Icons.error_outline,
+                          ? CentliChromeIconData.repeat
+                          : CentliChromeIconData.info,
                       color: _resurrectScheduled
                           ? scheme.primary
                           : scheme.error,
@@ -1003,8 +1002,7 @@ class _AutoCapturePageState extends ConsumerState<AutoCapturePage>
                                     ),
                                   ),
                                   labelText: '默认资产账户',
-                                  suffixIcon: Icon(
-                                    Icons.arrow_drop_down_rounded,
+                                  suffixIcon: CentliChromeIcon(CentliChromeIconData.chevDown,
                                   ),
                                 ),
                                 child: Text(
@@ -1034,13 +1032,13 @@ class _AutoCapturePageState extends ConsumerState<AutoCapturePage>
                 if (NotificationCaptureStub.supported) ...[
                   CentliSoftCard(
                     child: ListTile(
-                      leading: const Icon(Icons.sensors_outlined),
+                      leading: const CentliChromeIcon(CentliChromeIconData.bolt),
                       title: const Text('通知监听诊断'),
                       subtitle: Text(_captureDiagnosticsSummary()),
                       trailing: IconButton(
                         tooltip: '刷新诊断',
                         onPressed: () => _reload(soft: true),
-                        icon: const Icon(Icons.refresh),
+                        icon: const CentliChromeIcon(CentliChromeIconData.repeat),
                       ),
                     ),
                   ),
@@ -1082,21 +1080,21 @@ class _AutoCapturePageState extends ConsumerState<AutoCapturePage>
                 ],
                 CentliSoftCard(
                   child: ListTile(
-                    leading: const Icon(Icons.rule_folder_outlined),
+                    leading: const CentliChromeIcon(CentliChromeIconData.filter),
                     title: const Text('解析模板'),
                     subtitle: Text(
                       _templateUpdatedAt == null
                           ? 'v$_templateVersion · $_templateSource'
                           : 'v$_templateVersion · $_templateSource · $_templateUpdatedAt',
                     ),
-                    trailing: const Icon(Icons.chevron_right),
+                    trailing: const CentliChromeIcon(CentliChromeIconData.chevRight, size: 20),
                     onTap: _showTemplateVersion,
                   ),
                 ),
                 const SizedBox(height: CentliSpacing.section),
                 CentliSoftCard(
                   child: ListTile(
-                    leading: const Icon(Icons.system_update_alt),
+                    leading: const CentliChromeIcon(CentliChromeIconData.import),
                     title: const Text('检查模板更新'),
                     subtitle: const Text('与安装包内置模板对比；有更新或本地尚无覆盖时写入本机'),
                     trailing: _busy
@@ -1105,7 +1103,7 @@ class _AutoCapturePageState extends ConsumerState<AutoCapturePage>
                             height: 24,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : const Icon(Icons.refresh),
+                        : const CentliChromeIcon(CentliChromeIconData.repeat),
                     onTap: _busy ? null : _checkTemplateUpdate,
                   ),
                 ),
@@ -1120,44 +1118,44 @@ class _AutoCapturePageState extends ConsumerState<AutoCapturePage>
                 const SizedBox(height: CentliSpacing.section),
                 CentliSoftCard(
                   child: ListTile(
-                    leading: const Icon(Icons.share_outlined),
+                    leading: const CentliChromeIcon(CentliChromeIconData.export),
                     title: const Text('分享账单到 Centli'),
                     subtitle: const Text('在微信/支付宝「账单」详情页分享文字或图片到本 App'),
-                    trailing: const Icon(Icons.chevron_right),
+                    trailing: const CentliChromeIcon(CentliChromeIconData.chevRight, size: 20),
                     onTap: () => context.push('/me/auto/manual-help'),
                   ),
                 ),
                 const SizedBox(height: CentliSpacing.section),
                 CentliSoftCard(
                   child: ListTile(
-                    leading: const Icon(Icons.document_scanner_outlined),
+                    leading: const CentliChromeIcon(CentliChromeIconData.scan),
                     title: const Text('从截图识别'),
                     subtitle: const Text('相册/相机选图，设备本地 OCR 后入待确认'),
-                    trailing: const Icon(Icons.chevron_right),
+                    trailing: const CentliChromeIcon(CentliChromeIconData.chevRight, size: 20),
                     onTap: () => context.push('/home/pending'),
                   ),
                 ),
                 const SizedBox(height: CentliSpacing.section),
                 CentliSoftCard(
                   child: ListTile(
-                    leading: const Icon(Icons.link_outlined),
+                    leading: const CentliChromeIcon(CentliChromeIconData.clip),
                     title: const Text('剪贴板 / 快捷指令'),
                     subtitle: const Text(
                       'centli://pending?text=... 或待确认页「从剪贴板导入」',
                     ),
-                    trailing: const Icon(Icons.chevron_right),
+                    trailing: const CentliChromeIcon(CentliChromeIconData.chevRight, size: 20),
                     onTap: () => context.push('/me/auto/manual-help'),
                   ),
                 ),
                 const SizedBox(height: CentliSpacing.section),
                 CentliSoftCard(
                   child: ListTile(
-                    leading: const Icon(Icons.pending_actions_outlined),
+                    leading: const CentliChromeIcon(CentliChromeIconData.inbox),
                     title: const Text('待确认队列'),
                     subtitle: Text(
                       _pendingCount == 0 ? '暂无待确认' : '$_pendingCount 条待确认',
                     ),
-                    trailing: const Icon(Icons.chevron_right),
+                    trailing: const CentliChromeIcon(CentliChromeIconData.chevRight, size: 20),
                     onTap: () => context.push('/home/pending'),
                   ),
                 ),
@@ -1167,7 +1165,7 @@ class _AutoCapturePageState extends ConsumerState<AutoCapturePage>
                     Expanded(
                       child: OutlinedButton.icon(
                         onPressed: _busy ? null : _clearPending,
-                        icon: const Icon(Icons.delete_sweep_outlined),
+                        icon: const CentliChromeIcon(CentliChromeIconData.trash),
                         label: const Text('清空待确认'),
                       ),
                     ),
@@ -1175,7 +1173,7 @@ class _AutoCapturePageState extends ConsumerState<AutoCapturePage>
                     Expanded(
                       child: OutlinedButton.icon(
                         onPressed: _showTemplateVersion,
-                        icon: const Icon(Icons.info_outline),
+                        icon: const CentliChromeIcon(CentliChromeIconData.info),
                         label: const Text('查看模板'),
                       ),
                     ),

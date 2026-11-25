@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/icons/centli_chrome_icon.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -126,10 +127,8 @@ class _PermissionExplainPageState extends ConsumerState<PermissionExplainPage>
           : ListView(
               padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
               children: [
-                Icon(
-                  _granted
-                      ? Icons.verified_user_outlined
-                      : Icons.privacy_tip_outlined,
+                CentliChromeIcon(
+                  CentliChromeIconData.shield,
                   size: 56,
                   color: _granted ? scheme.primary : scheme.error,
                 ),
@@ -190,8 +189,7 @@ class _PermissionExplainPageState extends ConsumerState<PermissionExplainPage>
                   CentliSoftCard(
                     color: scheme.secondaryContainer,
                     child: ListTile(
-                      leading: Icon(
-                        Icons.hourglass_top,
+                      leading: CentliChromeIcon(CentliChromeIconData.history,
                         color: scheme.onSecondaryContainer,
                       ),
                       title: Text(

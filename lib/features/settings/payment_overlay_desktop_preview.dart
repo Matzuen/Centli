@@ -1,6 +1,7 @@
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
+import '../../core/icons/centli_chrome_icon.dart';
 
 import '../../app/theme.dart';
 import '../../core/widgets/glass.dart';
@@ -248,10 +249,8 @@ class _PaymentOverlayDesktopDialogState
               visualDensity: VisualDensity.compact,
               tooltip: _masked ? '显示金额' : '隐藏金额',
               onPressed: () => setState(() => _masked = !_masked),
-              icon: Icon(
-                _masked
-                    ? Icons.visibility_off_outlined
-                    : Icons.visibility_outlined,
+              icon: CentliChromeIcon(
+                _masked ? CentliChromeIconData.eyeOff : CentliChromeIconData.eye,
                 size: 18,
                 color: _muted,
               ),
@@ -260,7 +259,7 @@ class _PaymentOverlayDesktopDialogState
               visualDensity: VisualDensity.compact,
               tooltip: '收起',
               onPressed: () => Navigator.of(context).pop(),
-              icon: const Icon(Icons.close, size: 18, color: _muted),
+              icon: const CentliChromeIcon(CentliChromeIconData.close, size: 18, color: _muted),
             ),
           ],
         ),
@@ -482,7 +481,7 @@ class _PaymentOverlayDesktopDialogState
                   child: const Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(Icons.check_rounded, color: Colors.white, size: 18),
+                      CentliChromeIcon(CentliChromeIconData.check, color: Colors.white, size: 18),
                       SizedBox(width: 6),
                       Text(
                         '入账',

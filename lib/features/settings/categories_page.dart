@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/icons/centli_chrome_icon.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/widgets/centli_icon.dart';
@@ -67,7 +68,7 @@ class _CategoriesPageState extends ConsumerState<CategoriesPage>
           if (!_showArchived && ledgerAsync.valueOrNull != null)
             IconButton(
               tooltip: '添加分类',
-              icon: const Icon(Icons.add),
+              icon: const CentliChromeIcon(CentliChromeIconData.plus),
               onPressed: () => promptCreateCategory(
                 context,
                 ref,
@@ -95,12 +96,12 @@ class _CategoriesPageState extends ConsumerState<CategoriesPage>
                     ButtonSegment<bool>(
                       value: false,
                       label: Text('使用中'),
-                      icon: Icon(Icons.folder_outlined, size: 18),
+                      icon: CentliChromeIcon(CentliChromeIconData.grid, size: 18),
                     ),
                     ButtonSegment<bool>(
                       value: true,
                       label: Text('已归档'),
-                      icon: Icon(Icons.inventory_2_outlined, size: 18),
+                      icon: CentliChromeIcon(CentliChromeIconData.inbox, size: 18),
                     ),
                   ],
                   selected: {_showArchived},
@@ -186,9 +187,8 @@ class _CategoryKindList extends ConsumerWidget {
 
         if (roots.isEmpty && orphans.isEmpty) {
           return CentliEmptyState(
-            icon: showArchived
-                ? Icons.inventory_2_outlined
-                : Icons.category_outlined,
+            chromeIcon:
+                showArchived ? CentliChromeIconData.inbox : CentliChromeIconData.grid,
             title: showArchived ? '暂无已归档分类' : '暂无分类',
             message: showArchived
                 ? '归档的分类会出现在这里，可随时恢复使用。'

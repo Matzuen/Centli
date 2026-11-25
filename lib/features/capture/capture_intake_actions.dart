@@ -2,6 +2,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import '../../core/icons/centli_chrome_icon.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -24,12 +25,12 @@ Future<void> importCaptureFromScreenshot(
       child: Wrap(
         children: [
           ListTile(
-            leading: const Icon(Icons.photo_library_outlined),
+            leading: const CentliChromeIcon(CentliChromeIconData.import),
             title: const Text('从相册选择'),
             onTap: () => Navigator.pop(ctx, ImageSource.gallery),
           ),
           ListTile(
-            leading: const Icon(Icons.photo_camera_outlined),
+            leading: const CentliChromeIcon(CentliChromeIconData.camera),
             title: const Text('拍照'),
             onTap: () => Navigator.pop(ctx, ImageSource.camera),
           ),

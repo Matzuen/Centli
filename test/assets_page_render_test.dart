@@ -1,4 +1,5 @@
 import 'package:centli/app/theme.dart';
+import 'package:centli/core/icons/centli_chrome_icon.dart';
 import 'package:centli/data/db/centli_database.dart';
 import 'package:centli/data/db/database_provider.dart';
 import 'package:centli/features/assets/assets_page.dart';
@@ -153,7 +154,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(ListTile),
-        matching: find.byIcon(Icons.chevron_right),
+        matching: find.byWidgetPredicate((w) => w is CentliChromeIcon && w.icon == CentliChromeIconData.chevRight),
       ),
       findsNothing,
     );

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/theme.dart';
+import '../../core/icons/centli_chrome_icon.dart';
 import '../../core/app_version.dart';
 import '../../core/update_check.dart';
 import '../../core/widgets/glass.dart';
@@ -44,8 +45,8 @@ class _AboutPageState extends State<AboutPage> {
                 child: CircleAvatar(
                   radius: 28,
                   backgroundColor: theme.colorScheme.primaryContainer,
-                  child: Icon(
-                    Icons.account_balance_wallet_outlined,
+                  child: CentliChromeIcon(
+                    CentliChromeIconData.wallet,
                     size: 28,
                     color: theme.colorScheme.onPrimaryContainer,
                   ),
@@ -80,18 +81,18 @@ class _AboutPageState extends State<AboutPage> {
                 child: Column(
                   children: [
                     ListTile(
-                      leading: const Icon(Icons.privacy_tip_outlined),
+                      leading: const CentliChromeIcon(CentliChromeIconData.shield),
                       title: const Text('隐私政策'),
                       subtitle: const Text('本地存储 · 通知范围 · 无云同步'),
-                      trailing: const Icon(Icons.chevron_right),
+                      trailing: const CentliChromeIcon(CentliChromeIconData.chevRight, size: 20),
                       onTap: () => context.push('/me/about/privacy'),
                     ),
                     const Divider(height: 1, indent: 56),
                     ListTile(
-                      leading: const Icon(Icons.description_outlined),
+                      leading: const CentliChromeIcon(CentliChromeIconData.book),
                       title: const Text('开源许可'),
                       subtitle: const Text('查看第三方依赖许可证'),
-                      trailing: const Icon(Icons.chevron_right),
+                      trailing: const CentliChromeIcon(CentliChromeIconData.chevRight, size: 20),
                       onTap: () {
                         showLicensePage(
                           context: context,
@@ -109,10 +110,10 @@ class _AboutPageState extends State<AboutPage> {
                               height: 24,
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
-                          : const Icon(Icons.system_update_alt_outlined),
+                          : const CentliChromeIcon(CentliChromeIconData.import),
                       title: const Text('检查更新'),
                       subtitle: const Text('对照 GitHub 版本标签检测新版本'),
-                      trailing: const Icon(Icons.chevron_right),
+                      trailing: const CentliChromeIcon(CentliChromeIconData.chevRight, size: 20),
                       onTap: _checkingUpdate ? null : _onCheckUpdate,
                     ),
                   ],
@@ -138,14 +139,14 @@ class _AboutPageState extends State<AboutPage> {
                 child: Column(
                   children: [
                     const ListTile(
-                      leading: Icon(Icons.tune_outlined),
+                      leading: CentliChromeIcon(CentliChromeIconData.filter),
                       title: Text('余额校正'),
                       subtitle: Text('记「余额校正」流水，不改期初、不计入统计'),
                       isThreeLine: true,
                     ),
                     const Divider(height: 1, indent: 56),
                     const ListTile(
-                      leading: Icon(Icons.currency_exchange),
+                      leading: CentliChromeIcon(CentliChromeIconData.fx),
                       title: Text('多币种'),
                       subtitle: Text(
                         '首页 / 统计 / 资产净额按本位币折算（我的 · 汇率）；'
@@ -175,7 +176,7 @@ class _AboutPageState extends State<AboutPage> {
                 ),
                 CentliSoftCard(
                   child: ListTile(
-                    leading: const Icon(Icons.bug_report_outlined),
+                    leading: const CentliChromeIcon(CentliChromeIconData.info),
                     title: Text(
                       NotificationCaptureStub.supported
                           ? '预览支付悬浮窗'
@@ -186,7 +187,7 @@ class _AboutPageState extends State<AboutPage> {
                           ? '无需真支付，强制弹出调试悬浮窗'
                           : '桌面为界面预览；真机 debug 为系统悬浮窗',
                     ),
-                    trailing: const Icon(Icons.chevron_right),
+                    trailing: const CentliChromeIcon(CentliChromeIconData.chevRight, size: 20),
                     onTap: _previewPaymentOverlay,
                   ),
                 ),

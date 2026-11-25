@@ -6,6 +6,7 @@ import '../../app/theme.dart';
 import '../../data/db/database_provider.dart';
 import 'smart_bookkeeping_submit.dart';
 import '../capture/capture_intake_actions.dart';
+import '../../core/icons/centli_chrome_icon.dart';
 import '../../core/widgets/glass.dart';
 
 Future<void> showQuickBookkeepingSheet(BuildContext context) {
@@ -128,8 +129,8 @@ class _QuickBookkeepingSheetState extends ConsumerState<QuickBookkeepingSheet> {
                       Navigator.of(context).pop();
                       context.push('/me/smart-fill');
                     },
-                    icon: Icon(
-                      Icons.settings_outlined,
+                    icon: CentliChromeIcon(
+                      CentliChromeIconData.filter,
                       color: scheme.onSurfaceVariant,
                     ),
                   ),
@@ -187,7 +188,10 @@ class _QuickBookkeepingSheetState extends ConsumerState<QuickBookkeepingSheet> {
                                 importCaptureFromScreenshot(overlayCtx, ref);
                               }
                             },
-                      icon: const Icon(Icons.document_scanner_outlined),
+                      icon: const CentliChromeIcon(
+                        CentliChromeIconData.scan,
+                        size: 18,
+                      ),
                       label: const Text('截图识别'),
                     ),
                   ),
@@ -204,7 +208,10 @@ class _QuickBookkeepingSheetState extends ConsumerState<QuickBookkeepingSheet> {
                                 importCaptureFromClipboard(overlayCtx, ref);
                               }
                             },
-                      icon: const Icon(Icons.content_paste_outlined),
+                      icon: const CentliChromeIcon(
+                        CentliChromeIconData.clip,
+                        size: 18,
+                      ),
                       label: const Text('剪贴板'),
                     ),
                   ),

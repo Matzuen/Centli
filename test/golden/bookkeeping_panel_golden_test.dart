@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:centli/app/theme.dart';
+import 'package:centli/core/icons/centli_chrome_icon.dart';
 import 'package:centli/data/db/centli_database.dart';
 import 'package:centli/data/db/database_provider.dart';
 import 'package:centli/features/ledger/bookkeeping_sheet.dart';
@@ -144,7 +145,7 @@ void main() {
     addTearDown(db.close);
     await pumpSheet(tester, db: db, theme: CentliTheme.light());
     // G26.4: lock backspace as Icon (0.01% golden tol can miss Text↔Icon).
-    expect(find.byIcon(Icons.backspace_outlined), findsOneWidget);
+    expect(find.byWidgetPredicate((w) => w is CentliChromeIcon && w.icon == CentliChromeIconData.bksp), findsOneWidget);
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/bookkeeping_panel.png'),
@@ -158,7 +159,7 @@ void main() {
     final db = await openDb();
     addTearDown(db.close);
     await pumpSheet(tester, db: db, theme: CentliTheme.dark());
-    expect(find.byIcon(Icons.backspace_outlined), findsOneWidget);
+    expect(find.byWidgetPredicate((w) => w is CentliChromeIcon && w.icon == CentliChromeIconData.bksp), findsOneWidget);
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/bookkeeping_panel_dark.png'),

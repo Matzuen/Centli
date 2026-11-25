@@ -7,6 +7,7 @@ import '../../data/db/centli_database.dart';
 import '../../data/db/database_provider.dart';
 import '../../data/fx/fx_remote_service.dart';
 import '../../app/theme.dart';
+import '../../core/icons/centli_chrome_icon.dart';
 import '../../core/widgets/glass.dart';
 
 final _fxRatesProvider = StreamProvider<List<FxRate>>((ref) {
@@ -135,12 +136,12 @@ class _FxRatesPageState extends ConsumerState<FxRatesPage> {
             IconButton(
               tooltip: '远程刷新',
               onPressed: _forceRefresh,
-              icon: const Icon(Icons.cloud_download_outlined),
+              icon: const CentliChromeIcon(CentliChromeIconData.cloud),
             ),
           IconButton(
             tooltip: '添加汇率',
             onPressed: () => _showEditor(context, ref, baseCurrency: base),
-            icon: const Icon(Icons.add),
+            icon: const CentliChromeIcon(CentliChromeIconData.plus),
           ),
         ],
       ),
@@ -187,7 +188,7 @@ class _FxRatesPageState extends ConsumerState<FxRatesPage> {
                     padding: const EdgeInsets.all(CentliSpacing.cardPad),
                     child: Column(
                       children: [
-                        Icon(Icons.currency_exchange,
+                        CentliChromeIcon(CentliChromeIconData.fx,
                             size: 40,
                             color: Theme.of(context).colorScheme.outline),
                         const SizedBox(height: CentliSpacing.item),
@@ -218,7 +219,7 @@ class _FxRatesPageState extends ConsumerState<FxRatesPage> {
                         ),
                         trailing: IconButton(
                           tooltip: '删除汇率',
-                          icon: const Icon(Icons.delete_outline),
+                          icon: const CentliChromeIcon(CentliChromeIconData.trash),
                           onPressed: () async {
                             await ref.read(databaseProvider).deleteFxRate(
                                   day: rows[i].day,
@@ -309,7 +310,7 @@ Future<void> _showEditor(
                       ),
                       const Padding(
                         padding: EdgeInsets.symmetric(horizontal: 6),
-                        child: Icon(Icons.arrow_forward, size: 20),
+                        child: CentliChromeIcon(CentliChromeIconData.chevRight, size: 20),
                       ),
                       Expanded(
                         child: CentliGlassDropdownField<String>(

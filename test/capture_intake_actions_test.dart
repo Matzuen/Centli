@@ -20,7 +20,7 @@ void main() {
   });
 
   test('home and quick sheet wire shared screenshot entry', () {
-    expect(home.contains('document_scanner_outlined'), isTrue);
+    expect(home.contains('CentliChromeIconData.scan'), isTrue);
     expect(home.contains('importCaptureFromScreenshot'), isTrue);
     expect(quick.contains('截图识别'), isTrue);
     expect(quick.contains('剪贴板'), isTrue);

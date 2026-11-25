@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/icons/centli_chrome_icon.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/theme.dart';
@@ -141,7 +142,7 @@ class _CategoryPickerBodyState extends State<_CategoryPickerBody> {
                 IconButton(
                   tooltip: '关闭',
                   onPressed: () => Navigator.pop(context),
-                  icon: const Icon(Icons.close),
+                  icon: const CentliChromeIcon(CentliChromeIconData.close),
                 ),
               ],
             ),

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import '../../core/icons/centli_chrome_icon.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
@@ -92,10 +93,12 @@ class _RecognitionRulesPageState extends State<RecognitionRulesPage> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     trailing,
-                    Icon(
-                      expanded
-                          ? Icons.expand_less
-                          : Icons.expand_more,
+                    RotatedBox(
+                      quarterTurns: expanded ? 2 : 0,
+                      child: const CentliChromeIcon(
+                        CentliChromeIconData.chevDown,
+                        size: 20,
+                      ),
                     ),
                   ],
                 ),
@@ -319,12 +322,12 @@ class _RecognitionRulesPageState extends State<RecognitionRulesPage> {
   Widget _userRuleTile(NotiTemplate t, ColorScheme scheme) {
     return CentliSoftCard(
       child: ListTile(
-        leading: Icon(
+        leading: CentliChromeIcon(
           isDistillExcludeRuleId(t.id)
-              ? Icons.block_outlined
+              ? CentliChromeIconData.close
               : isDistillCaptureRuleId(t.id)
-                  ? Icons.auto_awesome_outlined
-                  : Icons.edit_note,
+                  ? CentliChromeIconData.spark
+                  : CentliChromeIconData.edit,
           color: scheme.primary,
         ),
         title: Text(t.displayName),
@@ -825,7 +828,7 @@ class _RecognitionRulesPageState extends State<RecognitionRulesPage> {
                     }
                   }
                 },
-                icon: const Icon(Icons.content_paste_outlined, size: 18),
+                icon: const CentliChromeIcon(CentliChromeIconData.clip, size: 18),
                 label: const Text('从剪贴板填入'),
               ),
             ),
@@ -965,7 +968,7 @@ class _RecognitionRulesPageState extends State<RecognitionRulesPage> {
                           );
                           if (changed == true) await _reload();
                         },
-                  icon: const Icon(Icons.edit_outlined),
+                  icon: const CentliChromeIcon(CentliChromeIconData.edit),
                   label: const Text('编辑此规则'),
                 ),
               ],
@@ -1007,7 +1010,7 @@ class _RecognitionRulesPageState extends State<RecognitionRulesPage> {
         actions: [
           IconButton(
             tooltip: '添加规则',
-            icon: const Icon(Icons.add),
+            icon: const CentliChromeIcon(CentliChromeIconData.plus),
             onPressed: _busy
                 ? null
                 : () async {
@@ -1061,8 +1064,7 @@ class _RecognitionRulesPageState extends State<RecognitionRulesPage> {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(
-                          Icons.warning_amber_rounded,
+                        CentliChromeIcon(CentliChromeIconData.info,
                           color: scheme.onErrorContainer,
                         ),
                         const SizedBox(width: 8),
@@ -1109,7 +1111,7 @@ class _RecognitionRulesPageState extends State<RecognitionRulesPage> {
                   children: [
                     if (_official.isEmpty)
                       CentliEmptyState(
-                        icon: Icons.rule_folder_outlined,
+                        chromeIcon: CentliChromeIconData.filter,
                         title: '暂无内置规则',
                         message: '内置模板未加载时会出现这里；可从右上角导入规则包。',
                         padding: EdgeInsets.zero,
@@ -1118,10 +1120,10 @@ class _RecognitionRulesPageState extends State<RecognitionRulesPage> {
                       for (final t in _official) ...[
                         ListTile(
                           contentPadding: EdgeInsets.zero,
-                          leading: Icon(
+                          leading: CentliChromeIcon(
                             _disabled.contains(t.id)
-                                ? Icons.rule_folder_outlined
-                                : Icons.verified_outlined,
+                                ? CentliChromeIconData.filter
+                                : CentliChromeIconData.check,
                             color: _disabled.contains(t.id)
                                 ? scheme.outline
                                 : scheme.primary,
@@ -1133,7 +1135,7 @@ class _RecognitionRulesPageState extends State<RecognitionRulesPage> {
                               if (_disabled.contains(t.id)) '已禁用',
                             ].join(' · '),
                           ),
-                          trailing: const Icon(Icons.chevron_right),
+                          trailing: const CentliChromeIcon(CentliChromeIconData.chevRight, size: 20),
                           onTap: () => _showOfficialDetail(t),
                         ),
                       ],
@@ -1215,8 +1217,7 @@ class _RecognitionRulesPageState extends State<RecognitionRulesPage> {
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Icon(
-                              Icons.hourglass_empty,
+                            CentliChromeIcon(CentliChromeIconData.history,
                               color: scheme.onSecondaryContainer,
                             ),
                             const SizedBox(width: 8),
@@ -1273,12 +1274,12 @@ class _RecognitionRulesPageState extends State<RecognitionRulesPage> {
                   trailing: IconButton(
                     tooltip: '刷新',
                     onPressed: _busy ? null : _reload,
-                    icon: const Icon(Icons.refresh),
+                    icon: const CentliChromeIcon(CentliChromeIconData.repeat),
                   ),
                   children: [
                     if (_aiRules.isEmpty)
                       CentliEmptyState(
-                        icon: Icons.auto_awesome_outlined,
+                        chromeIcon: CentliChromeIconData.spark,
                         title: '还没有 AI 反写规则',
                         message:
                             '看上方「最近处理」：若只有「本地模板已识别」而没有「已反写」，'
@@ -1301,7 +1302,7 @@ class _RecognitionRulesPageState extends State<RecognitionRulesPage> {
                   children: [
                     if (_manualRules.isEmpty)
                       CentliEmptyState(
-                        icon: Icons.playlist_add,
+                        chromeIcon: CentliChromeIconData.plus,
                         title: '还没有手写规则',
                         message: '点右上角 + 添加，或从「更多」导入文件/网络规则。',
                         padding: EdgeInsets.zero,

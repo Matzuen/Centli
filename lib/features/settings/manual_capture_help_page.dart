@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/icons/centli_chrome_icon.dart';
 import 'package:flutter/services.dart';
 import '../../app/theme.dart';
 import '../../core/widgets/glass.dart';
@@ -31,7 +32,7 @@ class ManualCaptureHelpPage extends StatelessWidget {
           const SizedBox(height: CentliSpacing.sectionLoose),
           _section(
             context,
-            icon: Icons.share_outlined,
+            icon: CentliChromeIconData.export,
             title: '1. 分享账单文字 / 图片到 Centli',
             children: [
               Text(
@@ -51,7 +52,7 @@ class ManualCaptureHelpPage extends StatelessWidget {
           ),
           _section(
             context,
-            icon: Icons.document_scanner_outlined,
+            icon: CentliChromeIconData.scan,
             title: '2. 从截图识别',
             children: [
               Text(
@@ -63,7 +64,7 @@ class ManualCaptureHelpPage extends StatelessWidget {
           ),
           _section(
             context,
-            icon: Icons.link_outlined,
+            icon: CentliChromeIconData.clip,
             title: '3. 快捷指令 / URL / 剪贴板',
             children: [
               Text(
@@ -84,7 +85,7 @@ class ManualCaptureHelpPage extends StatelessWidget {
                     showGlassSnackBar(context, '已复制示例链接');
                   }
                 },
-                icon: const Icon(Icons.copy),
+                icon: const CentliChromeIcon(CentliChromeIconData.clip),
                 label: const Text('复制示例链接'),
               ),
             ],
@@ -96,7 +97,7 @@ class ManualCaptureHelpPage extends StatelessWidget {
 
   Widget _section(
     BuildContext context, {
-    required IconData icon,
+    required CentliChromeIconData icon,
     required String title,
     required List<Widget> children,
   }) {
@@ -109,7 +110,7 @@ class ManualCaptureHelpPage extends StatelessWidget {
           children: [
             Row(
               children: [
-                Icon(icon),
+                CentliChromeIcon(icon),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/icons/centli_chrome_icon.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -130,13 +131,13 @@ class _AccountDetailBody extends ConsumerWidget {
           if (account.archived != 0)
             IconButton(
               tooltip: '\u53d6\u6d88\u5f52\u6863',
-              icon: const Icon(Icons.unarchive_outlined),
+              icon: const CentliChromeIcon(CentliChromeIconData.undo),
               onPressed: () => _confirmUnarchive(context, ref, account),
             )
           else ...[
             IconButton(
               tooltip: '\u7f16\u8f91',
-              icon: const Icon(Icons.edit_outlined),
+              icon: const CentliChromeIcon(CentliChromeIconData.edit),
               onPressed: () => showAccountEditor(
                 context,
                 ref,
@@ -170,8 +171,8 @@ class _AccountDetailBody extends ConsumerWidget {
             CentliSoftCard(
               color: scheme.secondaryContainer,
               child: ListTile(
-                leading: Icon(
-                  Icons.inventory_2_outlined,
+                leading: CentliChromeIcon(
+                  CentliChromeIconData.inbox,
                   color: scheme.onSecondaryContainer,
                 ),
                 title: Text(
@@ -251,7 +252,7 @@ class _AccountDetailBody extends ConsumerWidget {
                     padding: const EdgeInsets.all(CentliSpacing.cardPad),
                     child: Column(
                       children: [
-                        Icon(Icons.receipt_long_outlined,
+                        CentliChromeIcon(CentliChromeIconData.receipt,
                             size: 40, color: scheme.outline),
                         const SizedBox(height: CentliSpacing.item),
                         Text(

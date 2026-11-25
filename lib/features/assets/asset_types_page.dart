@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/icons/centli_chrome_icon.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/theme.dart';
@@ -31,7 +32,7 @@ class AssetTypesPage extends ConsumerWidget {
           if (ledgerAsync.valueOrNull != null)
             IconButton(
               tooltip: '添加分类',
-              icon: const Icon(Icons.add),
+              icon: const CentliChromeIcon(CentliChromeIconData.plus),
               onPressed: () =>
                   _promptCreate(context, ref, ledgerAsync.valueOrNull!),
             ),
@@ -121,7 +122,10 @@ class _AssetTypeTile extends ConsumerWidget {
                       : () async {
                           await db.reorderAssetType(type.id, up: true);
                         },
-                  icon: const Icon(Icons.arrow_upward_rounded),
+                  icon: const RotatedBox(
+                    quarterTurns: 2,
+                    child: CentliChromeIcon(CentliChromeIconData.chevDown),
+                  ),
                 ),
                 IconButton(
                   tooltip: '下移',
@@ -130,7 +134,7 @@ class _AssetTypeTile extends ConsumerWidget {
                       : () async {
                           await db.reorderAssetType(type.id, up: false);
                         },
-                  icon: const Icon(Icons.arrow_downward_rounded),
+                  icon: const CentliChromeIcon(CentliChromeIconData.chevDown),
                 ),
                 CentliGlassPopupButton<String>(
                   onSelected: (v) async {

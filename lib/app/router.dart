@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../core/icons/centli_chrome_icon.dart';
 import 'package:go_router/go_router.dart';
 
 import 'theme.dart';
@@ -306,8 +307,8 @@ class _UnknownRoutePage extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(
-                  Icons.map_outlined,
+                CentliChromeIcon(
+                  CentliChromeIconData.search,
                   size: 64,
                   color: scheme.onSurfaceVariant,
                 ),
@@ -329,7 +330,7 @@ class _UnknownRoutePage extends StatelessWidget {
                 const SizedBox(height: CentliSpacing.sectionLoose + CentliSpacing.item),
                 FilledButton.icon(
                   onPressed: () => context.go('/home'),
-                  icon: const Icon(Icons.home_rounded),
+                  icon: const CentliChromeIcon(CentliChromeIconData.home),
                   label: const Text('回首页'),
                 ),
               ],

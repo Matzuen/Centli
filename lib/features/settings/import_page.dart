@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/db/database_provider.dart';
 import '../../data/export/import_service.dart';
 import '../../app/theme.dart';
+import '../../core/icons/centli_chrome_icon.dart';
 import '../../core/widgets/glass.dart';
 
 class ImportPage extends ConsumerStatefulWidget {
@@ -209,7 +210,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
                     height: 18,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : const Icon(Icons.folder_open),
+                : const CentliChromeIcon(CentliChromeIconData.import),
             label: Text(
               _busy && preview == null
                   ? '\u8bfb\u53d6\u4e2d\u2026'
@@ -295,12 +296,12 @@ class _ImportPageState extends ConsumerState<ImportPage> {
                 ButtonSegment(
                   value: _ImportMode.overwrite,
                   label: Text('覆盖当前账本'),
-                  icon: Icon(Icons.restore, size: 18),
+                  icon: CentliChromeIcon(CentliChromeIconData.undo, size: 18),
                 ),
                 ButtonSegment(
                   value: _ImportMode.merge,
                   label: Text('合并追加'),
-                  icon: Icon(Icons.merge_type, size: 18),
+                  icon: CentliChromeIcon(CentliChromeIconData.swap, size: 18),
                 ),
               ],
               selected: {_mode},
@@ -324,10 +325,11 @@ class _ImportPageState extends ConsumerState<ImportPage> {
                       height: 18,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : Icon(
+                  : CentliChromeIcon(
                       _mode == _ImportMode.merge
-                          ? Icons.merge_type
-                          : Icons.restore,
+                          ? CentliChromeIconData.swap
+                          : CentliChromeIconData.undo,
+                      size: 20,
                     ),
               label: Text(
                 _busy

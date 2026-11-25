@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/icons/centli_chrome_icon.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/utils/id_gen.dart';
@@ -180,7 +181,7 @@ class _RecognitionRuleEditPageState extends State<RecognitionRuleEditPage> {
                     padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
                     child: TextField(
                       decoration: const InputDecoration(
-                        prefixIcon: Icon(Icons.search),
+                        prefixIcon: CentliChromeIcon(CentliChromeIconData.search),
                         hintText: '搜索应用名或包名',
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.all(Radius.circular(14)),
@@ -411,7 +412,7 @@ class _RecognitionRuleEditPageState extends State<RecognitionRuleEditPage> {
                     const SizedBox(height: CentliSpacing.item),
                     OutlinedButton.icon(
                       onPressed: _saving ? null : _pickInstalledApp,
-                      icon: const Icon(Icons.apps_outlined),
+                      icon: const CentliChromeIcon(CentliChromeIconData.grid),
                       label: const Text('从已安装应用选择'),
                     ),
                   ],

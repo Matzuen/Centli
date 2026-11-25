@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/theme.dart';
+import '../../core/icons/centli_chrome_icon.dart';
 import '../../data/db/database_provider.dart';
 import '../security/app_lock_controller.dart';
 import '../security/pin_pad.dart';
@@ -100,7 +101,7 @@ class _SecurityPageState extends ConsumerState<SecurityPage> {
             child: Column(
               children: [
                 SwitchListTile(
-                  secondary: const Icon(Icons.lock_outline),
+                  secondary: const CentliChromeIcon(CentliChromeIconData.lock),
                   title: const Text('资产锁'),
                   subtitle: const Text(
                     '开启后隐藏全部金额。首页概览卡点眼睛可临时查看（需验证 PIN / 生物识别）；'
@@ -111,11 +112,11 @@ class _SecurityPageState extends ConsumerState<SecurityPage> {
                 ),
                 const Divider(height: 1, indent: 56),
                 ListTile(
-                  leading: const Icon(Icons.pin_outlined),
+                  leading: const CentliChromeIcon(CentliChromeIconData.shield),
                   title: const Text('修改 PIN'),
                   subtitle: const Text('可选 4 位或 6 位'),
                   enabled: lockOn,
-                  trailing: const Icon(Icons.chevron_right),
+                  trailing: const CentliChromeIcon(CentliChromeIconData.chevRight, size: 20),
                   onTap: lockOn ? _changePin : null,
                 ),
                 const Divider(height: 1, indent: 56),

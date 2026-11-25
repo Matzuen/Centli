@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart' show OrderingTerm, Value;
 import 'package:flutter/material.dart';
+import '../../core/icons/centli_chrome_icon.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -31,7 +32,7 @@ class RecurringListPage extends ConsumerWidget {
         actions: [
           IconButton(
             tooltip: '添加',
-            icon: const Icon(Icons.add),
+            icon: const CentliChromeIcon(CentliChromeIconData.plus),
             onPressed: () => context.push('/me/recurring/new'),
           ),
         ],
@@ -55,7 +56,7 @@ class RecurringListPage extends ConsumerWidget {
                   const SizedBox(height: CentliSpacing.item),
                   FilledButton.icon(
                     onPressed: () => context.push('/me/recurring/new'),
-                    icon: const Icon(Icons.add),
+                    icon: const CentliChromeIcon(CentliChromeIconData.plus),
                     label: const Text('新建周期'),
                   ),
                 ],
@@ -187,7 +188,7 @@ class _RuleTile extends ConsumerWidget {
                       },
                     ),
                     ListTile(
-                      leading: const Icon(Icons.delete_outline),
+                      leading: const CentliChromeIcon(CentliChromeIconData.trash),
                       title: const Text('删除'),
                       onTap: () async {
                         Navigator.pop(ctx);

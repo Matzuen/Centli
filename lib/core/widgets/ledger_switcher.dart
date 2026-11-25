@@ -40,13 +40,13 @@ Future<void> showLedgerSwitcherMenu(
         CentliMenuItem(
           value: l.id,
           label: l.name,
-          icon: Icons.menu_book_outlined,
+          chromeIcon: CentliChromeIconData.book,
           selected: l.id == current?.id,
         ),
       const CentliMenuItem(
         value: _manageValue,
         label: '管理记账本',
-        icon: Icons.tune_rounded,
+        chromeIcon: CentliChromeIconData.filter,
       ),
     ],
   );

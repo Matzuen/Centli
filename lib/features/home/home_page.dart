@@ -681,8 +681,8 @@ class _HomePageState extends ConsumerState<HomePage> {
                                           ),
                                           child: Column(
                                             children: [
-                                              Icon(
-                                                Icons.receipt_long_outlined,
+                                              CentliChromeIcon(
+                                                CentliChromeIconData.receipt,
                                                 size: 40,
                                                 color: scheme.outline,
                                               ),
@@ -955,7 +955,10 @@ class _HomePageState extends ConsumerState<HomePage> {
                           );
                         }
                       },
-                      icon: Icon(Icons.add_circle, color: scheme.primary),
+                      icon: CentliChromeIcon(
+                        CentliChromeIconData.plus,
+                        color: scheme.primary,
+                      ),
                     ),
                   ],
                 ),
@@ -973,7 +976,7 @@ class _HomePageState extends ConsumerState<HomePage> {
               Expanded(
                 child: dayTxns.isEmpty
                     ? CentliEmptyState(
-                        icon: Icons.event_busy_outlined,
+                        chromeIcon: CentliChromeIconData.cal,
                         title: '这天没有记录',
                         message: '点右上角 + 补记这一天',
                         padding: const EdgeInsets.all(CentliSpacing.cardPad),
@@ -1474,7 +1477,11 @@ class _HomeBudgetStrip extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 2),
-                    Icon(Icons.chevron_right, size: 18, color: muted),
+                    CentliChromeIcon(
+                      CentliChromeIconData.chevRight,
+                      size: 18,
+                      color: muted,
+                    ),
                   ],
                 ),
                 const SizedBox(height: CentliSpacing.dense),
@@ -1788,7 +1795,7 @@ class _CalendarCard extends StatelessWidget {
                   final p = DateTime(monthStart.year, monthStart.month - 1, 1);
                   onMonthChanged(p);
                 },
-                icon: const Icon(Icons.chevron_left),
+                icon: const CentliChromeIcon(CentliChromeIconData.chevLeft),
               ),
               Expanded(
                 child: Text(
@@ -1810,7 +1817,7 @@ class _CalendarCard extends StatelessWidget {
                         );
                         onMonthChanged(n);
                       },
-                icon: const Icon(Icons.chevron_right),
+                icon: const CentliChromeIcon(CentliChromeIconData.chevRight),
               ),
             ],
           ),
@@ -2106,7 +2113,11 @@ class _HomePendingSectionState extends ConsumerState<_HomePendingSection> {
                       child: const Text('全部入账'),
                     )
                   else
-                    Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
+                    CentliChromeIcon(
+                      CentliChromeIconData.chevRight,
+                      size: 20,
+                      color: scheme.onSurfaceVariant,
+                    ),
                 ],
               ),
             ),
@@ -2181,8 +2192,8 @@ class _HomePendingSectionState extends ConsumerState<_HomePendingSection> {
                   ),
                   child: Row(
                     children: [
-                      Icon(
-                        Icons.error_outline_rounded,
+                      CentliChromeIcon(
+                        CentliChromeIconData.info,
                         size: 20,
                         color: scheme.onErrorContainer,
                       ),
@@ -2212,7 +2223,11 @@ class _HomePendingSectionState extends ConsumerState<_HomePendingSection> {
                           ],
                         ),
                       ),
-                      Icon(Icons.chevron_right, color: scheme.onErrorContainer),
+                      CentliChromeIcon(
+                        CentliChromeIconData.chevRight,
+                        size: 20,
+                        color: scheme.onErrorContainer,
+                      ),
                     ],
                   ),
                 ),

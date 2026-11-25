@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import 'app_lock_service.dart';
 import '../../app/theme.dart';
+import '../../core/icons/centli_chrome_icon.dart';
 import '../../core/widgets/glass.dart';
 
 /// Dot display + numeric keypad for a [pinLength]-digit PIN (4 or 6).
@@ -102,7 +103,7 @@ class _Keypad extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget key(String label, {VoidCallback? onTap, IconData? icon}) {
+    Widget key(String label, {VoidCallback? onTap,  icon}) {
       return Expanded(
         child: SizedBox(
           height: 56,
@@ -111,7 +112,7 @@ class _Keypad extends StatelessWidget {
             borderRadius: BorderRadius.circular(40),
             child: Center(
               child: icon != null
-                  ? Icon(icon, size: 26)
+                  ? CentliChromeIcon(icon, size: 26)
                   : Text(
                       label,
                       style: Theme.of(context).textTheme.headlineSmall?.copyWith(
@@ -140,7 +141,7 @@ class _Keypad extends StatelessWidget {
           children: [
             const Expanded(child: SizedBox(height: 56)),
             key('0', onTap: () => onDigit('0')),
-            key('', icon: Icons.backspace_outlined, onTap: onBackspace),
+            key('', icon: CentliChromeIconData.bksp, onTap: onBackspace),
           ],
         ),
       ],

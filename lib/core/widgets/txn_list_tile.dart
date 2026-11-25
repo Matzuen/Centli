@@ -10,6 +10,7 @@ import '../../data/db/database_provider.dart';
 import '../../features/ledger/bookkeeping_sheet.dart';
 import '../constants/currencies.dart';
 import '../constants/pref_keys.dart';
+import '../icons/centli_chrome_icon.dart';
 import '../utils/fx.dart';
 import '../utils/account_label.dart';
 import '../utils/money.dart';
@@ -345,19 +346,19 @@ class TxnListTile extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const Icon(Icons.edit_outlined),
+              leading: const CentliChromeIcon(CentliChromeIconData.edit),
               title: const Text('编辑'),
               onTap: () => Navigator.pop(ctx, 'edit'),
             ),
             ListTile(
-              leading: const Icon(Icons.copy_outlined),
+              leading: const CentliChromeIcon(CentliChromeIconData.clip),
               title: const Text('复制新建'),
               subtitle: const Text('照着这笔再记一笔'),
               onTap: () => Navigator.pop(ctx, 'copy'),
             ),
             ListTile(
-              leading: Icon(
-                Icons.delete_outline,
+              leading: CentliChromeIcon(
+                CentliChromeIconData.trash,
                 color: Theme.of(ctx).colorScheme.error,
               ),
               title: Text(

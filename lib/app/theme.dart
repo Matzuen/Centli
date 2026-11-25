@@ -2,6 +2,7 @@ import 'dart:ui' show ImageFilter, TileMode;
 
 import 'package:flutter/material.dart';
 
+import '../core/icons/centli_chrome_icon.dart';
 import '../core/widgets/glass.dart';
 
 /// Centli 青紫主题：高辨识度主色搭配低干扰中性页面。
@@ -835,14 +836,16 @@ class CentliSoftCard extends StatelessWidget {
 class CentliEmptyState extends StatelessWidget {
   const CentliEmptyState({
     super.key,
-    required this.icon,
+    this.icon,
+    this.chromeIcon,
     required this.title,
     this.message,
     this.action,
     this.padding = const EdgeInsets.all(28),
-  });
+  }) : assert(icon != null || chromeIcon != null);
 
-  final IconData icon;
+  final IconData? icon;
+  final CentliChromeIconData? chromeIcon;
   final String title;
   final String? message;
   final Widget? action;
@@ -856,7 +859,10 @@ class CentliEmptyState extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 56, color: scheme.outline),
+          if (chromeIcon != null)
+            CentliChromeIcon(chromeIcon!, size: 56, color: scheme.outline)
+          else
+            Icon(icon, size: 56, color: scheme.outline),
           const SizedBox(height: CentliSpacing.item + 4),
           Text(
             title,

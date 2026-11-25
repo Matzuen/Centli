@@ -51,7 +51,8 @@ enum CentliChromeIconData {
   sun('sun'),
   cloud('cloud'),
   bolt('bolt'),
-  bksp('bksp');
+  bksp('bksp'),
+  split('split');
 
   const CentliChromeIconData(this.assetName);
   final String assetName;

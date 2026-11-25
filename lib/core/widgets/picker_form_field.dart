@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../icons/centli_chrome_icon.dart';
+
 /// 表单里点开选择器的字段：外观接近 [InputDecoration]，不走系统下拉列表。
 class CentliPickerFormField extends StatelessWidget {
   const CentliPickerFormField({
@@ -50,8 +52,9 @@ class CentliPickerFormField extends StatelessWidget {
           contentPadding: contentPadding,
           border: baseBorder,
           enabledBorder: errorBorder ?? baseBorder,
-          suffixIcon: Icon(
-            Icons.chevron_right_rounded,
+          suffixIcon: CentliChromeIcon(
+            CentliChromeIconData.chevRight,
+            size: 20,
             color: scheme.onSurfaceVariant,
           ),
         ),

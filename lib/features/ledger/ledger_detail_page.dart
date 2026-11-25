@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import 'bookkeeping_sheet.dart' deferred as bookkeeping;
 
 import '../../core/constants/currencies.dart';
+import '../../core/icons/centli_chrome_icon.dart';
 import '../../core/utils/account_label.dart';
 import '../../core/utils/amount_expr.dart';
 import '../../core/utils/money.dart';
@@ -218,12 +219,12 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
           IconButton(
             tooltip: '再记一笔',
             key: const Key('ledger_detail_again'),
-            icon: const Icon(Icons.add_circle_outline),
+            icon: const CentliChromeIcon(CentliChromeIconData.plus),
             onPressed: _saving ? null : () => _again(context),
           ),
           IconButton(
             tooltip: '删除',
-            icon: const Icon(Icons.delete_outline),
+            icon: const CentliChromeIcon(CentliChromeIconData.trash),
             onPressed: _saving ? null : () => _confirmDelete(context, ref),
           ),
           TextButton(
@@ -295,7 +296,7 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
             Center(
               child: TextButton.icon(
                 key: const Key('ledger_detail_type'),
-                icon: const Icon(Icons.swap_horiz, size: 16),
+                icon: const CentliChromeIcon(CentliChromeIconData.swap, size: 16),
                 label: Text('改类型'),
                 onPressed: () => _editType(context),
               ),
@@ -304,7 +305,7 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
               const SizedBox(height: CentliSpacing.item),
               Center(
                 child: Chip(
-                  avatar: Icon(Icons.tune, size: 16, color: scheme.primary),
+                  avatar: CentliChromeIcon(CentliChromeIconData.filter, size: 16, color: scheme.primary),
                   label: const Text('余额校正（不计入统计）'),
                 ),
               ),
@@ -324,7 +325,7 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
                   _EditRow(
                     key: const Key('ledger_detail_time'),
                     theme: _rowTheme(context),
-                    icon: Icons.schedule,
+                    icon: CentliChromeIconData.history,
                     title: '时间',
                     value: DateFormat('yyyy-MM-dd HH:mm').format(_happenAt),
                     onTap: () => _editHappenAt(context),
@@ -332,7 +333,7 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
                   const Divider(height: 1, indent: 16, endIndent: 16),
                   _infoRow(
                     context,
-                    icon: Icons.input,
+                    icon: CentliChromeIconData.import,
                     title: '来源',
                     value: _sourceLabel(txn.source),
                   ),
@@ -340,7 +341,7 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
                   _EditRow(
                     key: const Key('ledger_detail_tags'),
                     theme: _rowTheme(context),
-                    icon: Icons.sell_outlined,
+                    icon: CentliChromeIconData.tag,
                     title: '标签',
                     value: _tags.isEmpty ? null : _tags.join('  '),
                     emptyText: '—',
@@ -350,7 +351,7 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
                   _EditRow(
                     key: const Key('ledger_detail_note'),
                     theme: _rowTheme(context),
-                    icon: Icons.edit_note,
+                    icon: CentliChromeIconData.edit,
                     title: '备注',
                     value: _note,
                     emptyText: '—',
@@ -360,7 +361,7 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
                   SwitchListTile(
                     key: const Key('ledger_detail_include_stat'),
                     contentPadding: const EdgeInsets.only(left: 16, right: 8),
-                    secondary: const Icon(Icons.bar_chart_outlined),
+                    secondary: const CentliChromeIcon(CentliChromeIconData.stats, size: 20),
                     title: const Text('计入统计'),
                     subtitle: const Text('影响收支统计与趋势'),
                     value: _includeInStat == 1,
@@ -373,7 +374,7 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
                   SwitchListTile(
                     key: const Key('ledger_detail_include_budget'),
                     contentPadding: const EdgeInsets.only(left: 16, right: 8),
-                    secondary: const Icon(Icons.savings_outlined),
+                    secondary: const CentliChromeIcon(CentliChromeIconData.pie, size: 20),
                     title: const Text('计入预算'),
                     subtitle: const Text('影响月度预算进度'),
                     value: _includeInBudget == 1,
@@ -449,8 +450,9 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
                 if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16),
                 ListTile(
                   title: Text(types[i].name),
-                  trailing: Icon(
-                    Icons.chevron_right,
+                  trailing: CentliChromeIcon(
+                    CentliChromeIconData.chevRight,
+                    size: 20,
                     color: scheme.onSurfaceVariant,
                   ),
                   onTap: _saving
@@ -592,7 +594,7 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
           _EditRow(
             key: const Key('ledger_detail_account'),
             theme: theme,
-            icon: Icons.account_balance_wallet_outlined,
+            icon: CentliChromeIconData.wallet,
             title: '资产账户',
             value: _accountNameOf(_accountId),
             emptyText: '—',
@@ -602,7 +604,7 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
           _EditRow(
             key: const Key('ledger_detail_category'),
             theme: theme,
-            icon: Icons.local_offer_outlined,
+            icon: CentliChromeIconData.tag,
             title: '分类',
             value: _categoryNameOf(_categoryId),
             emptyText: '—',
@@ -617,7 +619,7 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
         _EditRow(
           key: const Key('ledger_detail_account'),
           theme: theme,
-          icon: Icons.south_west_rounded,
+          icon: CentliChromeIconData.arrOut,
           title: '转出资产账户',
           value: _accountNameOf(_accountId),
           emptyText: '—',
@@ -627,7 +629,7 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
         _EditRow(
           key: const Key('ledger_detail_to_account'),
           theme: theme,
-          icon: Icons.north_east_rounded,
+          icon: CentliChromeIconData.arrIn,
           title: '转入资产账户',
           value: _accountNameOf(_toAccountId),
           emptyText: '—',
@@ -637,7 +639,7 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
         _EditRow(
           key: const Key('ledger_detail_category'),
           theme: theme,
-          icon: Icons.local_offer_outlined,
+          icon: CentliChromeIconData.tag,
           title: '分类',
           value: _categoryNameOf(_categoryId),
           emptyText: '—',
@@ -655,7 +657,7 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
       const Divider(height: 1, indent: 16, endIndent: 16),
       _infoRow(
         context,
-        icon: Icons.swap_vert,
+        icon: CentliChromeIconData.swap,
         title: '对方金额',
         value: txn.toAmountMinor == null
             ? '—'
@@ -665,7 +667,7 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
         const Divider(height: 1, indent: 16, endIndent: 16),
         _infoRow(
           context,
-          icon: Icons.currency_exchange,
+          icon: CentliChromeIconData.fx,
           title: '汇率',
           value: fx.toStringAsFixed(6),
         ),
@@ -675,14 +677,14 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
 
   Widget _infoRow(
     BuildContext context, {
-    required IconData icon,
+    required CentliChromeIconData icon,
     required String title,
     required String value,
   }) {
     return ListTile(
       contentPadding: const EdgeInsets.only(left: 16, right: 16),
       dense: true,
-      leading: Icon(icon, size: 20),
+      leading: CentliChromeIcon(icon, size: 20),
       title: Text(title),
       trailing: Text(
         value,
@@ -1301,10 +1303,10 @@ Future<String?> _pickTransactionType(
   BuildContext context, {
   required String initial,
 }) {
-  const options = <(String, String, IconData)>[
-    ('out', '支出', Icons.south_west_rounded),
-    ('in', '收入', Icons.north_east_rounded),
-    ('transfer', '转账', Icons.swap_horiz_rounded),
+  const options = <(String, String, CentliChromeIconData)>[
+    ('out', '支出', CentliChromeIconData.arrOut),
+    ('in', '收入', CentliChromeIconData.arrIn),
+    ('transfer', '转账', CentliChromeIconData.swap),
   ];
   return showGlassSheet<String>(
     context: context,
@@ -1326,10 +1328,10 @@ Future<String?> _pickTransactionType(
             ),
             for (final o in options)
               ListTile(
-                leading: Icon(o.$3, color: scheme.onSurfaceVariant),
+                leading: CentliChromeIcon(o.$3, color: scheme.onSurfaceVariant),
                 title: Text(o.$2),
                 trailing: initial == o.$1
-                    ? Icon(Icons.check_circle, color: CentliTheme.softBlue)
+                    ? CentliChromeIcon(CentliChromeIconData.check, size: 20, color: CentliTheme.softBlue)
                     : null,
                 onTap: () => Navigator.pop(ctx, o.$1),
               ),
@@ -1588,7 +1590,7 @@ class _EditRow extends StatelessWidget {
   });
 
   final ListTileThemeData theme;
-  final IconData icon;
+  final CentliChromeIconData icon;
   final String title;
   final String? value;
   final VoidCallback onTap;
@@ -1601,7 +1603,7 @@ class _EditRow extends StatelessWidget {
     return ListTileTheme(
       data: theme,
       child: ListTile(
-        leading: Icon(icon, size: 20),
+        leading: CentliChromeIcon(icon, size: 20),
         title: Text(title),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
@@ -1619,7 +1621,7 @@ class _EditRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 2),
-            Icon(Icons.chevron_right, size: 18, color: scheme.outline),
+            CentliChromeIcon(CentliChromeIconData.chevRight, size: 18, color: scheme.outline),
           ],
         ),
         onTap: onTap,

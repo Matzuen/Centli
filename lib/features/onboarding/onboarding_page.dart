@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/icons/centli_chrome_icon.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -161,21 +162,21 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
                 onPageChanged: (i) => setState(() => _index = i),
                 children: [
                   _OnboardSlide(
-                    icon: Icons.menu_book_outlined,
+                    icon: CentliChromeIconData.book,
                     title: '先建记账本',
                     body: '个人 / 家庭 / 出差各一本，账不混。'
                         '起个名字、选好本位币，之后的资产账户和流水都归这里。',
                     sketch: _LedgerSketch(onSetup: _setupLedger),
                   ),
                   const _OnboardSlide(
-                    icon: Icons.account_balance_wallet_outlined,
+                    icon: CentliChromeIconData.wallet,
                     title: '再建资产账户',
                     body: '到「资产」页右上角 +，添加现金、银行卡、电子钱包；'
                         '也可截图识别余额。账户清楚了，钱从哪来、到哪去才看得见。',
                     sketch: _AssetsSketch(),
                   ),
                   const _OnboardSlide(
-                    icon: Icons.notifications_active_outlined,
+                    icon: CentliChromeIconData.bell,
                     title: '开自动记账',
                     body: '微信 / 支付宝支付通知进悬浮窗或待确认，点一下才入账。'
                         '配齐：通知使用权 · 总开关 · 悬浮窗 · 后台保活。'
@@ -257,7 +258,7 @@ class _OnboardSlide extends StatelessWidget {
     required this.sketch,
   });
 
-  final IconData icon;
+  final CentliChromeIconData icon;
   final String title;
   final String body;
   final Widget sketch;
@@ -273,7 +274,7 @@ class _OnboardSlide extends StatelessWidget {
           const SizedBox(height: CentliSpacing.item),
           Row(
             children: [
-              Icon(icon, color: scheme.primary, size: 28),
+              CentliChromeIcon(icon, color: scheme.primary, size: 28),
               const SizedBox(width: 10),
               Text(
                 title,
@@ -326,7 +327,7 @@ class _LedgerSketch extends StatelessWidget {
             ),
             child: Row(
               children: [
-                Icon(Icons.menu_book_rounded, color: scheme.primary),
+                CentliChromeIcon(CentliChromeIconData.book, color: scheme.primary),
                 const SizedBox(width: 10),
                 const Expanded(
                   child: Text(
@@ -401,7 +402,7 @@ class _AssetsSketch extends StatelessWidget {
                     ),
               ),
               const Spacer(),
-              Icon(Icons.add_rounded, color: scheme.primary, size: 20),
+              CentliChromeIcon(CentliChromeIconData.plus, color: scheme.primary, size: 20),
               const SizedBox(width: 4),
               Text(
                 '新建资产账户',
@@ -450,7 +451,7 @@ class _AutoSketch extends StatelessWidget {
             ),
             child: Row(
               children: [
-                Icon(Icons.chat_bubble_outline, size: 18, color: scheme.primary),
+                CentliChromeIcon(CentliChromeIconData.info, size: 18, color: scheme.primary),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(

@@ -6,6 +6,7 @@ import '../../data/db/centli_database.dart';
 import '../../data/db/database_provider.dart';
 import 'me_page.dart';
 import '../../app/theme.dart';
+import '../../core/icons/centli_chrome_icon.dart';
 import '../../core/widgets/glass.dart';
 
 final _allLedgersProvider = StreamProvider<List<Ledger>>((ref) {
@@ -28,7 +29,7 @@ class LedgersPage extends ConsumerWidget {
         actions: [
           IconButton(
             tooltip: '添加账本',
-            icon: const Icon(Icons.add),
+            icon: const CentliChromeIcon(CentliChromeIconData.plus),
             onPressed: () => _create(context, ref),
           ),
         ],
@@ -39,12 +40,12 @@ class LedgersPage extends ConsumerWidget {
         data: (ledgers) {
           if (ledgers.isEmpty) {
             return CentliEmptyState(
-              icon: Icons.menu_book_outlined,
+              chromeIcon: CentliChromeIconData.book,
               title: '暂无记账本',
               message: '创建第一个记账本开始记账。点右上角 + 即可。',
               action: FilledButton.tonalIcon(
                 onPressed: () => _create(context, ref),
-                icon: const Icon(Icons.add),
+                icon: const CentliChromeIcon(CentliChromeIconData.plus),
                 label: const Text('新建记账本'),
               ),
             );
@@ -268,7 +269,11 @@ class _LedgerTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListTile(
       leading: CircleAvatar(
-        child: Icon(isCurrent ? Icons.book : Icons.book_outlined),
+        child: CentliChromeIcon(
+          CentliChromeIconData.book,
+          size: 20,
+          color: isCurrent ? null : Theme.of(context).colorScheme.outline,
+        ),
       ),
       title: Text(ledger.name),
       subtitle: Text(

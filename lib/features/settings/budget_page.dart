@@ -10,6 +10,7 @@ import '../../data/db/centli_database.dart';
 import '../../data/db/database_provider.dart';
 import '../security/app_lock_controller.dart';
 import '../../app/theme.dart';
+import '../../core/icons/centli_chrome_icon.dart';
 import '../../core/widgets/glass.dart';
 
 final budgetMonthProvider = StateProvider<String>((ref) {
@@ -89,7 +90,7 @@ class BudgetPage extends ConsumerWidget {
                 baseCurrency: ledger.baseCurrency,
               );
             },
-            icon: const Icon(Icons.add),
+            icon: const CentliChromeIcon(CentliChromeIconData.plus),
           ),
         ],
       ),
@@ -182,7 +183,7 @@ class BudgetPage extends ConsumerWidget {
                             padding: const EdgeInsets.all(CentliSpacing.cardPad),
                             child: Column(
                               children: [
-                                Icon(Icons.pie_chart_outline,
+                                CentliChromeIcon(CentliChromeIconData.pie,
                                     size: 40, color: scheme.outline),
                                 const SizedBox(height: CentliSpacing.item),
                                 const Text('\u6682\u65e0\u5206\u7c7b\u9884\u7b97'),
@@ -257,7 +258,7 @@ class _MonthSwitcher extends StatelessWidget {
     final label = '${parts[0]}\u5e74${int.parse(parts[1])}\u6708';
     return Row(
       children: [
-        IconButton(tooltip: '上一月', onPressed: onPrev, icon: const Icon(Icons.chevron_left)),
+        IconButton(tooltip: '上一月', onPressed: onPrev, icon: const CentliChromeIcon(CentliChromeIconData.chevLeft)),
         Expanded(
           child: Text(
             label,
@@ -267,7 +268,7 @@ class _MonthSwitcher extends StatelessWidget {
                 ),
           ),
         ),
-        IconButton(tooltip: '下一月', onPressed: onNext, icon: const Icon(Icons.chevron_right)),
+        IconButton(tooltip: '下一月', onPressed: onNext, icon: const CentliChromeIcon(CentliChromeIconData.chevRight, size: 20)),
       ],
     );
   }
@@ -333,9 +334,9 @@ class _BudgetProgressCard extends StatelessWidget {
                       tooltip: '\u6e05\u9664',
                       visualDensity: VisualDensity.compact,
                       onPressed: onClear,
-                      icon: const Icon(Icons.delete_outline, size: 20),
+                      icon: const CentliChromeIcon(CentliChromeIconData.trash, size: 20),
                     ),
-                  Icon(Icons.edit_outlined,
+                  CentliChromeIcon(CentliChromeIconData.edit,
                       size: 18, color: scheme.onSurfaceVariant),
                 ],
               ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/icons/centli_chrome_icon.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/theme.dart';
@@ -26,12 +27,12 @@ class SubTransactionsPage extends ConsumerWidget {
         actions: [
           IconButton(
             tooltip: '添加',
-            icon: const Icon(Icons.add),
+            icon: const CentliChromeIcon(CentliChromeIconData.plus),
             onPressed: () => _promptCreate(context, ref),
           ),
           IconButton(
             tooltip: '说明',
-            icon: const Icon(Icons.info_outline),
+            icon: const CentliChromeIcon(CentliChromeIconData.info),
             onPressed: () => _showInfo(context),
           ),
         ],

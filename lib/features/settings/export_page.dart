@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/db/database_provider.dart';
 import '../../data/export/export_service.dart';
 import '../../app/theme.dart';
+import '../../core/icons/centli_chrome_icon.dart';
 import '../../core/widgets/glass.dart';
 
 class ExportPage extends ConsumerStatefulWidget {
@@ -138,7 +139,7 @@ class _ExportPageState extends ConsumerState<ExportPage> {
                       height: 18,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Icon(Icons.ios_share),
+                  : const CentliChromeIcon(CentliChromeIconData.export),
               label: Text(_busy ? '\u5bfc\u51fa\u4e2d\u2026' : '\u5bfc\u51fa\u5e76\u5206\u4eab'),
             ),
           ),

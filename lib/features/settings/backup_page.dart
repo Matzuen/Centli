@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../app/theme.dart';
+import '../../core/icons/centli_chrome_icon.dart';
 import '../../core/constants/pref_keys.dart';
 import '../../core/widgets/glass.dart';
 import '../../data/db/database_provider.dart';
@@ -117,24 +118,24 @@ class _BackupPageState extends ConsumerState<BackupPage> {
                 child: Column(
                   children: [
                     ListTile(
-                      leading: const Icon(Icons.folder_outlined),
+                      leading: const CentliChromeIcon(CentliChromeIconData.export),
                       title: const Text('备份目录'),
                       subtitle: Text(
                         config.hasDirectory
                             ? config.directory!
                             : '未选择（点此用系统目录选择器）',
                       ),
-                      trailing: const Icon(Icons.chevron_right),
+                      trailing: const CentliChromeIcon(CentliChromeIconData.chevRight, size: 20),
                       enabled: !_busy,
                       onTap: _busy ? null : _pickDir,
                       isThreeLine: config.hasDirectory,
                     ),
                     const Divider(height: 1, indent: 56),
                     ListTile(
-                      leading: const Icon(Icons.schedule_outlined),
+                      leading: const CentliChromeIcon(CentliChromeIconData.history),
                       title: const Text('自动备份频率'),
                       subtitle: Text(config.frequency.labelZh),
-                      trailing: const Icon(Icons.chevron_right),
+                      trailing: const CentliChromeIcon(CentliChromeIconData.chevRight, size: 20),
                       enabled: !_busy,
                       onTap: _busy
                           ? null
@@ -152,7 +153,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
                                           ListTile(
                                             title: Text(f.labelZh),
                                             trailing: f == config.frequency
-                                                ? const Icon(Icons.check)
+                                                ? const CentliChromeIcon(CentliChromeIconData.check)
                                                 : null,
                                             onTap: () =>
                                                 Navigator.pop(ctx, f),
@@ -176,15 +177,15 @@ class _BackupPageState extends ConsumerState<BackupPage> {
                     ),
                     const Divider(height: 1, indent: 56),
                     ListTile(
-                      leading: const Icon(Icons.history),
+                      leading: const CentliChromeIcon(CentliChromeIconData.history),
                       title: const Text('上次备份'),
                       subtitle: Text(_formatLast(config.lastSuccessAt)),
                     ),
                     if (config.lastError != null) ...[
                       const Divider(height: 1, indent: 56),
                       ListTile(
-                        leading: Icon(
-                          Icons.error_outline,
+                        leading: CentliChromeIcon(
+                          CentliChromeIconData.info,
                           color: scheme.error,
                         ),
                         title: Text(
@@ -207,17 +208,17 @@ class _BackupPageState extends ConsumerState<BackupPage> {
                         height: 18,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : const Icon(Icons.backup_outlined),
+                    : const CentliChromeIcon(CentliChromeIconData.cloud),
                 label: Text(_busy ? '备份中…' : '立即备份'),
               ),
               const SizedBox(height: CentliSpacing.section),
               CentliSoftCard(
                 onTap: () => context.push('/me/export'),
                 child: const ListTile(
-                  leading: Icon(Icons.ios_share),
+                  leading: CentliChromeIcon(CentliChromeIconData.export),
                   title: Text('手动导出并分享'),
                   subtitle: Text('原有能力：JSON / Excel，经系统分享送出'),
-                  trailing: Icon(Icons.chevron_right),
+                  trailing: CentliChromeIcon(CentliChromeIconData.chevRight, size: 20),
                 ),
               ),
               const SizedBox(height: CentliSpacing.section),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/theme.dart';
 import '../../data/db/centli_database.dart';
+import '../icons/centli_chrome_icon.dart';
 import 'glass.dart';
 
 /// 级联选择结果：`accountId == null` 表示「自动（按资产账户名）」。
@@ -222,7 +223,7 @@ class _AccountCascadeBodyState extends State<_AccountCascadeBody> {
                   IconButton(
                     tooltip: '返回',
                     onPressed: _goBack,
-                    icon: const Icon(Icons.arrow_back_rounded),
+                    icon: const CentliChromeIcon(CentliChromeIconData.chevLeft),
                   )
                 else
                   const SizedBox(width: 48),
@@ -249,7 +250,7 @@ class _AccountCascadeBodyState extends State<_AccountCascadeBody> {
                 IconButton(
                   tooltip: '关闭',
                   onPressed: () => Navigator.pop(context),
-                  icon: const Icon(Icons.close),
+                  icon: const CentliChromeIcon(CentliChromeIconData.close),
                 ),
               ],
             ),
@@ -271,7 +272,7 @@ class _AccountCascadeBodyState extends State<_AccountCascadeBody> {
               _tile(
                 label: widget.autoLabel,
                 selected: widget.selectedAccountId == null,
-                icon: Icons.auto_awesome_rounded,
+                icon: CentliChromeIconData.spark,
                 onTap: _pickAuto,
               ),
             if (widget.ledgers.isEmpty)
@@ -344,7 +345,7 @@ class _AccountCascadeBodyState extends State<_AccountCascadeBody> {
     required VoidCallback onTap,
     bool selected = false,
     bool submenu = false,
-    IconData? icon,
+    CentliChromeIconData? icon,
   }) {
     final scheme = Theme.of(context).colorScheme;
     final color = selected ? scheme.primary : scheme.onSurface;
@@ -357,9 +358,13 @@ class _AccountCascadeBodyState extends State<_AccountCascadeBody> {
             SizedBox(
               width: 28,
               child: selected
-                  ? Icon(Icons.check_rounded, size: 20, color: color)
+                  ? CentliChromeIcon(
+                      CentliChromeIconData.check,
+                      size: 20,
+                      color: color,
+                    )
                   : icon != null
-                      ? Icon(icon, size: 20, color: color)
+                      ? CentliChromeIcon(icon, size: 20, color: color)
                       : null,
             ),
             const SizedBox(width: 8),
@@ -376,9 +381,9 @@ class _AccountCascadeBodyState extends State<_AccountCascadeBody> {
               ),
             ),
             if (submenu)
-              Icon(
-                Icons.chevron_right_rounded,
-                size: 22,
+              CentliChromeIcon(
+                CentliChromeIconData.chevRight,
+                size: 20,
                 color: scheme.onSurfaceVariant,
               ),
           ],

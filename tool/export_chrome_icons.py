@@ -57,6 +57,7 @@ KEEP = {
     "palette",
     "shield",
     "bksp",
+    "split",
 }
 
 

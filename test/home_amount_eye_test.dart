@@ -1,4 +1,5 @@
 import 'package:centli/app/theme.dart';
+import 'package:centli/core/icons/centli_chrome_icon.dart';
 import 'package:centli/data/db/centli_database.dart';
 import 'package:centli/data/db/database_provider.dart';
 import 'package:centli/features/home/home_page.dart';
@@ -44,9 +45,9 @@ void main() {
 
   Finder eyeIcons() => find.byWidgetPredicate(
         (w) =>
-            w is Icon &&
-            (w.icon == Icons.visibility_outlined ||
-                w.icon == Icons.visibility_off_outlined),
+            w is CentliChromeIcon &&
+            (w.icon == CentliChromeIconData.eye ||
+                w.icon == CentliChromeIconData.eyeOff),
       );
 
   testWidgets('no eye when 资产锁 is off', (tester) async {
@@ -61,7 +62,12 @@ void main() {
     await pumpHome(tester);
     expect(eyeIcons(), findsOneWidget);
     // The lock is on and nothing was revealed this session → concealed state.
-    expect(find.byIcon(Icons.visibility_off_outlined), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is CentliChromeIcon && w.icon == CentliChromeIconData.eyeOff,
+      ),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 }

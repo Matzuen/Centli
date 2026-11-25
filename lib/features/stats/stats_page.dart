@@ -1,5 +1,6 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import '../../core/icons/centli_chrome_icon.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/utils/date_range.dart';
@@ -392,7 +393,7 @@ class _RangeCard extends StatelessWidget {
                 tooltip: '上一段',
                 visualDensity: VisualDensity.compact,
                 onPressed: () => _step(context, forward: false),
-                icon: const Icon(Icons.chevron_left),
+                icon: const CentliChromeIcon(CentliChromeIconData.chevLeft),
               ),
               Expanded(
                 child: Text(
@@ -414,7 +415,7 @@ class _RangeCard extends StatelessWidget {
                 onPressed: _canForward
                     ? () => _step(context, forward: true)
                     : null,
-                icon: const Icon(Icons.chevron_right),
+                icon: const CentliChromeIcon(CentliChromeIconData.chevRight, size: 20),
               ),
             ],
           ),

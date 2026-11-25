@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
+import '../../core/icons/centli_chrome_icon.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -427,7 +428,7 @@ class _RecurringWizardPageState extends ConsumerState<RecurringWizardPage> {
           contentPadding: EdgeInsets.zero,
           title: const Text('起始日期'),
           subtitle: Text(DateFormat('yyyy-MM-dd').format(_startAt)),
-          trailing: const Icon(Icons.calendar_today),
+          trailing: const CentliChromeIcon(CentliChromeIconData.cal),
           onTap: () async {
             final d = await showDatePicker(
               context: context,

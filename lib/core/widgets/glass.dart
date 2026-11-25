@@ -4,6 +4,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 
 import '../../app/theme.dart';
+import '../icons/centli_chrome_icon.dart';
 
 /// 毛玻璃基础组件。
 ///
@@ -472,6 +473,7 @@ class CentliMenuItem<T> {
     required this.value,
     required this.label,
     this.icon,
+    this.chromeIcon,
     this.selected = false,
     this.destructive = false,
     this.submenu = false,
@@ -479,7 +481,10 @@ class CentliMenuItem<T> {
 
   final T value;
   final String label;
+
+  /// 旧 Material 图标；有 [chromeIcon] 时优先用重设计稿图标。
   final IconData? icon;
+  final CentliChromeIconData? chromeIcon;
   final bool selected;
   final bool destructive;
 
@@ -630,7 +635,13 @@ class _CentliMenuTile<T> extends StatelessWidget {
             SizedBox(
               width: 22,
               child: item.selected
-                  ? Icon(Icons.check_rounded, size: 18, color: color)
+                  ? CentliChromeIcon(
+                      CentliChromeIconData.check,
+                      size: 18,
+                      color: color,
+                    )
+                  : item.chromeIcon != null
+                  ? CentliChromeIcon(item.chromeIcon!, size: 18, color: color)
                   : item.icon != null
                   ? Icon(item.icon, size: 18, color: color)
                   : null,
@@ -649,9 +660,9 @@ class _CentliMenuTile<T> extends StatelessWidget {
               ),
             ),
             if (item.submenu)
-              Icon(
-                Icons.chevron_right_rounded,
-                size: 20,
+              CentliChromeIcon(
+                CentliChromeIconData.chevRight,
+                size: 18,
                 color: scheme.onSurfaceVariant,
               ),
           ],
@@ -1044,8 +1055,7 @@ class CentliGlassDropdownField<T> extends StatelessWidget {
             border: const OutlineInputBorder(
               borderRadius: BorderRadius.all(Radius.circular(14)),
             ),
-            suffixIcon: Icon(
-              Icons.arrow_drop_down_rounded,
+            suffixIcon: CentliChromeIcon(CentliChromeIconData.chevDown,
               color: enabled ? scheme.onSurfaceVariant : scheme.outline,
             ),
           ),

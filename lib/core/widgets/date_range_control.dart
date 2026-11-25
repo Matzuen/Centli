@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-
 import '../utils/date_range.dart';
 import '../../app/theme.dart';
+import '../icons/centli_chrome_icon.dart';
 import 'glass.dart';
 
 /// Chevron bar + tappable label that opens month / custom / last-30 picker.
@@ -26,7 +26,7 @@ class DateRangeControl extends StatelessWidget {
           constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
           padding: EdgeInsets.zero,
           onPressed: () => onChanged(range.prev()),
-          icon: const Icon(Icons.chevron_left),
+          icon: const CentliChromeIcon(CentliChromeIconData.chevLeft),
         ),
         Expanded(
           child: InkWell(
@@ -55,9 +55,9 @@ class DateRangeControl extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 2),
-                  Icon(
-                    Icons.arrow_drop_down,
-                    size: 20,
+                  CentliChromeIcon(
+                    CentliChromeIconData.chevDown,
+                    size: 16,
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ],
@@ -71,7 +71,7 @@ class DateRangeControl extends StatelessWidget {
           constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
           padding: EdgeInsets.zero,
           onPressed: range.isLatest ? null : () => onChanged(range.next()),
-          icon: const Icon(Icons.chevron_right),
+          icon: const CentliChromeIcon(CentliChromeIconData.chevRight),
         ),
       ],
     );
@@ -87,6 +87,7 @@ Future<DateRangeWindow?> showCentliDateRangeSheet(
     context: context,
     showDragHandle: true,
     builder: (ctx) {
+      final primary = Theme.of(ctx).colorScheme.primary;
       return SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -100,18 +101,21 @@ Future<DateRangeWindow?> showCentliDateRangeSheet(
               ),
             ),
             ListTile(
-              leading: const Icon(Icons.timelapse_outlined),
+              leading: const CentliChromeIcon(CentliChromeIconData.history),
               title: const Text('近 30 天'),
               subtitle: const Text('默认滚动窗口'),
               trailing: current.kind == DateRangeKind.lastDays && current.isLatest
-                  ? Icon(Icons.check, color: Theme.of(ctx).colorScheme.primary)
+                  ? CentliChromeIcon(
+                      CentliChromeIconData.check,
+                      color: primary,
+                    )
                   : null,
               onTap: () {
                 Navigator.pop(ctx, DateRangeWindow.lastDays(days: 30));
               },
             ),
             ListTile(
-              leading: const Icon(Icons.calendar_month_outlined),
+              leading: const CentliChromeIcon(CentliChromeIconData.cal),
               title: const Text('选择月份'),
               subtitle: Text(
                 current.kind == DateRangeKind.month
@@ -126,7 +130,7 @@ Future<DateRangeWindow?> showCentliDateRangeSheet(
               },
             ),
             ListTile(
-              leading: const Icon(Icons.date_range_outlined),
+              leading: const CentliChromeIcon(CentliChromeIconData.filter),
               title: const Text('自定义区间'),
               subtitle: Text(
                 current.kind == DateRangeKind.custom
@@ -140,7 +144,7 @@ Future<DateRangeWindow?> showCentliDateRangeSheet(
                 }
               },
             ),
-            const SizedBox(height: CentliSpacing.item),
+            const SizedBox(height: CentliSpacing.section),
           ],
         ),
       );

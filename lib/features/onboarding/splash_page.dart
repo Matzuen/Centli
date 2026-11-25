@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../core/icons/centli_chrome_icon.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -101,8 +102,7 @@ class _SplashPageState extends ConsumerState<SplashPage> {
                   color: scheme.primaryContainer,
                   borderRadius: BorderRadius.circular(22),
                 ),
-                child: Icon(
-                  Icons.receipt_long_rounded,
+                child: CentliChromeIcon(CentliChromeIconData.receipt,
                   size: 48,
                   color: scheme.onPrimaryContainer,
                 ),

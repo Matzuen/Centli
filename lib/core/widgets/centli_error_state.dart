@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import '../../core/icons/centli_chrome_icon.dart';
 import 'package:flutter/services.dart';
 
 import 'package:sqlite3/sqlite3.dart' show SqliteException;
@@ -109,15 +110,15 @@ class _CentliErrorStateState extends State<CentliErrorState> {
     final scheme = Theme.of(context).colorScheme;
     final kind = classifyError(widget.error);
     final icon = switch (kind) {
-      CentliErrorKind.network => Icons.wifi_off_rounded,
-      CentliErrorKind.database => Icons.storage_rounded,
-      CentliErrorKind.permission => Icons.lock_outline_rounded,
-      CentliErrorKind.unknown => Icons.error_outline_rounded,
+      CentliErrorKind.network => CentliChromeIconData.cloud,
+      CentliErrorKind.database => CentliChromeIconData.inbox,
+      CentliErrorKind.permission => CentliChromeIconData.lock,
+      CentliErrorKind.unknown => CentliChromeIconData.info,
     };
     final content = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: widget.compact ? 32 : 48, color: scheme.error),
+        CentliChromeIcon(icon, size: widget.compact ? 32 : 48, color: scheme.error),
         SizedBox(height: widget.compact ? 8 : 12),
         Text(
           errorTitle(widget.error),
@@ -159,7 +160,7 @@ class _CentliErrorStateState extends State<CentliErrorState> {
               FilledButton.tonalIcon(
                 key: const Key('centli_error_retry'),
                 onPressed: widget.onRetry,
-                icon: const Icon(Icons.refresh, size: 18),
+                icon: const CentliChromeIcon(CentliChromeIconData.repeat, size: 18),
                 label: const Text('重试'),
               ),
             TextButton(

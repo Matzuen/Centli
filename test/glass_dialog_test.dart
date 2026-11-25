@@ -1,4 +1,5 @@
 import 'package:centli/app/theme.dart';
+import 'package:centli/core/icons/centli_chrome_icon.dart';
 import 'package:centli/core/widgets/glass.dart';
 import 'package:centli/data/db/centli_database.dart';
 import 'package:centli/data/db/database_provider.dart';
@@ -53,7 +54,7 @@ void main() {
     for (var i = 0; i < 12; i++) {
       await tester.pump(const Duration(milliseconds: 60));
     }
-    await tester.tap(find.widgetWithIcon(IconButton, Icons.add));
+    await tester.tap(find.ancestor(of: find.byWidgetPredicate((w) => w is CentliChromeIcon && w.icon == CentliChromeIconData.plus), matching: find.byType(IconButton)));
     for (var i = 0; i < 20; i++) {
       await tester.pump(const Duration(milliseconds: 80));
     }

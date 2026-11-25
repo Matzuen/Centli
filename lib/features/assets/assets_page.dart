@@ -399,9 +399,9 @@ class _AssetsPageState extends ConsumerState<AssetsPage> {
                     if (accounts.isEmpty)
                       CentliSoftCard(
                         child: CentliEmptyState(
-                          icon: _showArchived
-                              ? Icons.inventory_2_outlined
-                              : Icons.account_balance_wallet_outlined,
+                          chromeIcon: _showArchived
+                              ? CentliChromeIconData.inbox
+                              : CentliChromeIconData.wallet,
                           title: _showArchived ? '暂无已归档资产账户' : '暂无资产账户',
                           message: _showArchived
                               ? '归档资产账户不计入总资产，可在详情中恢复。'
