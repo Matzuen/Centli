@@ -216,6 +216,9 @@ class _HomePageState extends ConsumerState<HomePage> {
   int _mode = 0;
   DateTime? _calendarDay;
 
+  /// 流水筛选：all / out / in / transfer。
+  String _txnFilter = 'all';
+
   /// Local month for calendar grid; independent of [homeRangeProvider].
   DateTime? _calendarMonth;
 
@@ -685,6 +688,14 @@ class _HomePageState extends ConsumerState<HomePage> {
                                       },
                                     ),
                                   ),
+                                  _TxnTypeFilterBar(
+                                    value: _txnFilter,
+                                    onChanged: (v) => setState(() {
+                                      _txnFilter = v;
+                                      _selectingTxns = false;
+                                      _selectedTxnIds.clear();
+                                    }),
+                                  ),
                                   recent.when(
                                     loading: () => const Padding(
                                       padding: EdgeInsets.all(
@@ -770,12 +781,32 @@ class _HomePageState extends ConsumerState<HomePage> {
                                           ),
                                         );
                                       }
+                                      final shown = _txnFilter == 'all'
+                                          ? txns
+                                          : [
+                                              for (final t in txns)
+                                                if (t.type == _txnFilter) t,
+                                            ];
+                                      if (shown.isEmpty) {
+                                        return Padding(
+                                          padding: const EdgeInsets.all(
+                                            CentliSpacing.cardPad,
+                                          ),
+                                          child: Text(
+                                            '这段时间没有符合条件的账单',
+                                            textAlign: TextAlign.center,
+                                            style: TextStyle(
+                                              color: scheme.onSurfaceVariant,
+                                            ),
+                                          ),
+                                        );
+                                      }
                                       return Column(
                                         crossAxisAlignment:
                                             CrossAxisAlignment.stretch,
                                         children: [
                                           TxnGroupedSection(
-                                            txns: txns,
+                                            txns: shown,
                                             hide: hide,
                                             selecting: _selectingTxns,
                                             selectedIds: _selectedTxnIds,
@@ -1024,6 +1055,48 @@ bool _isSameLocalDay(Transaction txn, DateTime day) {
   return local.year == day.year &&
       local.month == day.month &&
       local.day == day.day;
+}
+
+class _TxnTypeFilterBar extends StatelessWidget {
+  const _TxnTypeFilterBar({required this.value, required this.onChanged});
+
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        CentliSpacing.cardPad,
+        0,
+        CentliSpacing.cardPad,
+        CentliSpacing.item,
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            for (final (type, label) in const [
+              ('all', '全部'),
+              ('out', '支出'),
+              ('in', '收入'),
+              ('transfer', '转账'),
+            ]) ...[
+              ChoiceChip(
+                key: Key('home_txn_filter_$type'),
+                label: Text(label),
+                selected: value == type,
+                showCheckmark: false,
+                visualDensity: VisualDensity.compact,
+                onSelected: (_) => onChanged(type),
+              ),
+              const SizedBox(width: 8),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _ModeTab extends StatelessWidget {
