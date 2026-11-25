@@ -2066,7 +2066,18 @@ class _HomePendingSectionState extends ConsumerState<_HomePendingSection> {
                       ],
                     ),
                   ),
-                  Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
+                  if (okItems.length > 1)
+                    FilledButton.tonal(
+                      key: const Key('home_pending_confirm_all'),
+                      style: FilledButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                      ),
+                      onPressed: _busyId == null ? _confirmAll : null,
+                      child: const Text('全部入账'),
+                    )
+                  else
+                    Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
                 ],
               ),
             ),
@@ -2183,6 +2194,35 @@ class _HomePendingSectionState extends ConsumerState<_HomePendingSection> {
         ],
       ),
     );
+  }
+
+  Future<void> _confirmAll() async {
+    if (_busyId != null) return;
+    final items = List<PendingCapture>.from(widget.okItems);
+    final ok = await showGlassConfirmDialog(
+      context: context,
+      title: '全部入账',
+      content: '按每条的预填分类和账户入账 ${items.length} 笔？入账后可在流水里修改。',
+      confirmLabel: '入账',
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _busyId = '*');
+    try {
+      final n = await confirmPendingCapturesAsSuggested(
+        ref.read(databaseProvider),
+        items,
+      );
+      if (!mounted) return;
+      final skipped = items.length - n;
+      showGlassSnackBar(
+        context,
+        skipped > 0 ? '已入账 $n 笔，$skipped 笔需逐条确认' : '已入账 $n 笔',
+      );
+    } catch (e) {
+      if (mounted) showGlassSnackBar(context, '入账失败: $e');
+    } finally {
+      if (mounted) setState(() => _busyId = null);
+    }
   }
 
   Future<void> _confirm(PendingCapture c) async {

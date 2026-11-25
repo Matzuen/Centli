@@ -67,6 +67,78 @@ Future<bool> showPendingConfirmDialog(
   return saved == true;
 }
 
+/// 「全部入账」：每条按预填分类 / 资产账户入账（预填失效时回落第一项）。
+///
+/// 金额未定（为空或解析不唯一）的条目跳过，留给用户逐条确认。返回入账笔数。
+Future<int> confirmPendingCapturesAsSuggested(
+  CentliDatabase db,
+  List<PendingCapture> items,
+) async {
+  final templates = NotiTemplateStore.peek();
+  var done = 0;
+  for (final c in items) {
+    final amount = c.amountMinor;
+    if (c.status != 'pending' || amount == null || amount <= 0) continue;
+    if (c.parseOk != 1) continue;
+    final parsed = parseNotification(
+      RawNotification(
+        pkg: c.sourcePkg,
+        title: c.rawTitle ?? '',
+        text: c.rawText,
+        whenMs: c.happenAt ?? c.createdAt,
+      ),
+      templates.isEmpty ? null : templates,
+    );
+    final stored = c.direction?.trim();
+    final direction = NotiTemplate.normalizeDirection(
+      stored != null && stored.isNotEmpty ? stored : parsed.direction,
+    );
+    final type = direction == 'in' ? 'in' : 'out';
+    final cats = await db.loadCategories(c.ledgerId, type);
+    final accounts = await db.loadActiveAccounts(c.ledgerId);
+    if (cats.isEmpty || accounts.isEmpty) continue;
+    final categoryId = cats.any((x) => x.id == c.suggestedCategoryId)
+        ? c.suggestedCategoryId!
+        : cats.first.id;
+    final accountId = accounts.any((x) => x.id == c.suggestedAccountId)
+        ? c.suggestedAccountId!
+        : accounts.first.id;
+    final refund = isRefundSignal(
+      direction: c.direction,
+      templateId: parsed.templateId,
+      title: c.rawTitle,
+      text: c.rawText,
+    );
+    final repay = isRepaySignal(
+      direction: c.direction,
+      templateId: parsed.templateId,
+      title: c.rawTitle,
+      text: c.rawText,
+    );
+    final tags = <String>[if (refund) '退款', if (repay) '还款'];
+    var note = (c.note ?? '').trim();
+    if (refund && !note.contains('退款')) {
+      note = note.isEmpty ? '退款' : '$note · 退款';
+    }
+    await db.confirmPendingCapture(
+      pendingId: c.id,
+      amountMinor: amount,
+      currency: c.currency ?? 'CNY',
+      accountId: accountId,
+      categoryId: categoryId,
+      note: note.isEmpty ? null : note,
+      merchantForRule: parsed.merchant,
+      type: type,
+      tags: tags.isEmpty ? null : tags,
+      includeInStat: 1,
+      includeInBudget: 1,
+    );
+    await NotificationCaptureStub.cancelPendingConfirm(c.id);
+    done++;
+  }
+  return done;
+}
+
 class _ConfirmPendingSheet extends ConsumerStatefulWidget {
   const _ConfirmPendingSheet({
     required this.capture,

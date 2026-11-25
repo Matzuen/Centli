@@ -167,6 +167,12 @@ class _PendingPageBodyState extends ConsumerState<PendingPage> {
             maxWidth: 220,
             onSelected: (v) => _onPendingAction(context, v),
             items: [
+              if (filter == 'pending')
+                const CentliMenuItem(
+                  value: 'confirm_all',
+                  label: '全部按预填入账',
+                  icon: Icons.done_all_rounded,
+                ),
               if (filter == 'pending' || filter == 'parse_failed')
                 const CentliMenuItem(
                   value: 'ignore_all',
@@ -352,6 +358,8 @@ class _PendingPageBodyState extends ConsumerState<PendingPage> {
 
   Future<void> _onPendingAction(BuildContext context, String value) async {
     switch (value) {
+      case 'confirm_all':
+        await _confirmAll(context);
       case 'ignore_all':
         await _ignoreAll(context);
       case 'clear_ignored':
@@ -376,6 +384,32 @@ class _PendingPageBodyState extends ConsumerState<PendingPage> {
           showGlassSnackBar(context, n == 0 ? '示例已存在（去重）' : '已加入 $n 条示例');
         }
     }
+  }
+
+  Future<void> _confirmAll(BuildContext context) async {
+    final ledger = ref.read(currentLedgerProvider).valueOrNull;
+    if (ledger == null) return;
+    final db = ref.read(databaseProvider);
+    final items = await db.watchPendingOkCaptures(ledger.id).first;
+    if (!context.mounted) return;
+    if (items.isEmpty) {
+      showGlassSnackBar(context, '没有待确认账单');
+      return;
+    }
+    final ok = await showGlassConfirmDialog(
+      context: context,
+      title: '全部按预填入账',
+      content: '按每条的预填分类和账户入账 ${items.length} 笔？金额未定的会保留，需逐条确认。',
+      confirmLabel: '入账',
+    );
+    if (ok != true || !context.mounted) return;
+    final n = await confirmPendingCapturesAsSuggested(db, items);
+    if (!context.mounted) return;
+    final skipped = items.length - n;
+    showGlassSnackBar(
+      context,
+      skipped > 0 ? '已入账 $n 笔，$skipped 笔需逐条确认' : '已入账 $n 笔',
+    );
   }
 
   Future<void> _ignoreAll(BuildContext context) async {
