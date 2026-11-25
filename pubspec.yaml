@@ -47,6 +47,7 @@ flutter:
     - assets/noti_templates.json
     - assets/legal/privacy_zh.txt
     # Flutter does not recurse directories; each icon category folder must be listed.
+    - assets/icons/chrome/
     - assets/icons/bank/
     - assets/icons/brand/
     - assets/icons/electronics/

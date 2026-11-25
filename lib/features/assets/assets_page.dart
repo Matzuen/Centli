@@ -17,6 +17,7 @@ import '../ledger/bookkeeping_sheet.dart';
 import '../security/app_lock_controller.dart';
 import 'asset_balance_import.dart';
 import '../../core/widgets/glass.dart';
+import '../../core/icons/centli_chrome_icon.dart';
 import '../../core/widgets/ledger_switcher.dart';
 
 final _accountsProvider = StreamProvider.family<List<Account>, String>((
@@ -101,7 +102,12 @@ class _AssetQuickActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget action(Key key, IconData icon, String label, VoidCallback onTap) {
+    Widget action(
+      Key key,
+      CentliChromeIconData icon,
+      String label,
+      VoidCallback onTap,
+    ) {
       return Expanded(
         child: OutlinedButton.icon(
           key: key,
@@ -110,7 +116,7 @@ class _AssetQuickActions extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 6),
           ),
           onPressed: onTap,
-          icon: Icon(icon, size: 18),
+          icon: CentliChromeIcon(icon, size: 18),
           label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
         ),
       );
@@ -120,21 +126,21 @@ class _AssetQuickActions extends StatelessWidget {
       children: [
         action(
           const Key('assets_action_transfer'),
-          Icons.swap_horiz_rounded,
+          CentliChromeIconData.swap,
           '转账',
           onTransfer,
         ),
         const SizedBox(width: 8),
         action(
           const Key('assets_action_balance'),
-          Icons.edit_note_rounded,
+          CentliChromeIconData.edit,
           '记余额',
           onRecordBalance,
         ),
         const SizedBox(width: 8),
         action(
           const Key('assets_action_add'),
-          Icons.add_rounded,
+          CentliChromeIconData.plus,
           '添加账户',
           onAdd,
         ),
@@ -209,12 +215,16 @@ class _AssetsPageState extends ConsumerState<AssetsPage> {
                                 baseCurrency: base,
                               );
                             },
-                            icon: const Icon(Icons.document_scanner_outlined),
+                            icon: const CentliChromeIcon(
+                              CentliChromeIconData.scan,
+                            ),
                           ),
                           IconButton(
                             tooltip: '资产分类',
                             onPressed: () => context.push('/assets/types'),
-                            icon: const Icon(Icons.category_outlined),
+                            icon: const CentliChromeIcon(
+                              CentliChromeIconData.grid,
+                            ),
                           ),
                           IconButton(
                             tooltip: '添加账户',
@@ -225,7 +235,9 @@ class _AssetsPageState extends ConsumerState<AssetsPage> {
                                 ledgerId: ledger.id,
                               );
                             },
-                            icon: const Icon(Icons.add),
+                            icon: const CentliChromeIcon(
+                              CentliChromeIconData.plus,
+                            ),
                           ),
                         ],
                       ],
@@ -407,7 +419,10 @@ class _AssetsPageState extends ConsumerState<AssetsPage> {
                                       ledgerId: ledger.id,
                                     );
                                   },
-                                  icon: const Icon(Icons.add, size: 18),
+                                  icon: const CentliChromeIcon(
+                                    CentliChromeIconData.plus,
+                                    size: 18,
+                                  ),
                                   label: const Text('添加账户'),
                                 ),
                         ),

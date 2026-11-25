@@ -27,6 +27,7 @@ import '../../platform/notifications/noti_template_store.dart';
 import '../pending/pending_confirm_sheet.dart';
 import '../pending/quick_exclude_filter.dart';
 import '../../core/widgets/glass.dart';
+import '../../core/icons/centli_chrome_icon.dart';
 import '../../core/widgets/ledger_switcher.dart';
 
 /// 首页轮播：只收「解析成功、可直接确认」的待入账。
@@ -455,19 +456,23 @@ class _HomePageState extends ConsumerState<HomePage> {
                             label: Text(
                               pendingCount > 99 ? '99+' : '$pendingCount',
                             ),
-                            child: const Icon(Icons.pending_actions_outlined),
+                            child: const CentliChromeIcon(
+                              CentliChromeIconData.inbox,
+                            ),
                           ),
                         ),
                         IconButton(
                           tooltip: '截图记账',
                           onPressed: () =>
                               importCaptureFromScreenshot(context, ref),
-                          icon: const Icon(Icons.document_scanner_outlined),
+                          icon: const CentliChromeIcon(CentliChromeIconData.scan),
                         ),
                         IconButton(
                           tooltip: '搜索账单',
                           onPressed: () => context.push('/home/search'),
-                          icon: const Icon(Icons.search_rounded),
+                          icon: const CentliChromeIcon(
+                            CentliChromeIconData.search,
+                          ),
                         ),
                       ],
                     ),
@@ -590,55 +595,6 @@ class _HomePageState extends ConsumerState<HomePage> {
                               monthSummary: monthSummary,
                               budgetProgress: budgetProgress,
                               showBudgetCard: showBudget,
-                            ),
-                            const SizedBox(height: CentliSpacing.section),
-                            Row(
-                              children: [
-                                for (final action in const [
-                                  (
-                                    type: 'out',
-                                    label: '支出',
-                                    icon: Icons.north_east_rounded,
-                                  ),
-                                  (
-                                    type: 'in',
-                                    label: '收入',
-                                    icon: Icons.south_west_rounded,
-                                  ),
-                                  (
-                                    type: 'transfer',
-                                    label: '转账',
-                                    icon: Icons.swap_horiz_rounded,
-                                  ),
-                                ]) ...[
-                                  if (action.type != 'out')
-                                    const SizedBox(width: 8),
-                                  Expanded(
-                                    child: SizedBox(
-                                      height: 48,
-                                      child: action.type == 'out'
-                                          ? FilledButton.icon(
-                                              onPressed: () =>
-                                                  showBookkeepingSheet(
-                                                    context,
-                                                    initialType: action.type,
-                                                  ),
-                                              icon: Icon(action.icon, size: 18),
-                                              label: Text(action.label),
-                                            )
-                                          : OutlinedButton.icon(
-                                              onPressed: () =>
-                                                  showBookkeepingSheet(
-                                                    context,
-                                                    initialType: action.type,
-                                                  ),
-                                              icon: Icon(action.icon, size: 18),
-                                              label: Text(action.label),
-                                            ),
-                                    ),
-                                  ),
-                                ],
-                              ],
                             ),
                             // 待确认 / 解析失败都空时「间距 + 卡片」整体不出现，
                             // 概览卡到图表的距离才和图表到账单的一致。
@@ -1345,10 +1301,10 @@ class _LedgerSummaryCard extends StatelessWidget {
                     ),
                     tooltip: hide ? '验证后显示金额' : '隐藏金额',
                     onPressed: onToggleAmountVisibility,
-                    icon: Icon(
+                    icon: CentliChromeIcon(
                       hide
-                          ? Icons.visibility_off_outlined
-                          : Icons.visibility_outlined,
+                          ? CentliChromeIconData.eyeOff
+                          : CentliChromeIconData.eye,
                       size: 20,
                       color: muted,
                     ),
@@ -1666,7 +1622,7 @@ class _NetChangeChartCard extends StatelessWidget {
           _ChartActionButton(
             key: const Key('net_change_pie'),
             tooltip: '分类占比',
-            icon: Icons.pie_chart_outline,
+            icon: CentliChromeIconData.pie,
             // 直接切到「统计」tab，而不是在当前 tab 上叠一层统计页。
             onPressed: () => openTab('/stats'),
           ),
@@ -1686,14 +1642,14 @@ class _ChartActionButton extends StatelessWidget {
   });
 
   final String tooltip;
-  final IconData icon;
+  final CentliChromeIconData icon;
   final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
     return IconButton(
       tooltip: tooltip,
-      icon: Icon(icon, size: 20),
+      icon: CentliChromeIcon(icon, size: 20),
       visualDensity: VisualDensity.compact,
       onPressed: onPressed,
     );

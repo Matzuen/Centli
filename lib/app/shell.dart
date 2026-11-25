@@ -7,6 +7,7 @@ import '../data/db/database_provider.dart';
 import '../features/ledger/bookkeeping_sheet.dart' deferred as bookkeeping;
 import '../features/ledger/quick_bookkeeping_sheet.dart' deferred as quick_bk;
 import 'theme.dart';
+import '../core/icons/centli_chrome_icon.dart';
 import '../core/widgets/glass.dart';
 
 /// Flat shell: 首页 / 统计 / 记一笔 pill / 资产 / 我的
@@ -142,16 +143,14 @@ class _CentliMainBar extends StatelessWidget {
                 child: Row(
                   children: [
                     _TabItem(
-                      icon: Icons.home_outlined,
-                      selectedIcon: Icons.home_rounded,
+                      icon: CentliChromeIconData.home,
                       label: '首页',
                       selected: selectedBranch == 0,
                       onTap: () => onBranch(0),
                       badge: pendingCount,
                     ),
                     _TabItem(
-                      icon: Icons.bar_chart_outlined,
-                      selectedIcon: Icons.bar_chart_rounded,
+                      icon: CentliChromeIconData.stats,
                       label: '统计',
                       selected: selectedBranch == 1,
                       onTap: () => onBranch(1),
@@ -167,15 +166,13 @@ class _CentliMainBar extends StatelessWidget {
                       ),
                     ),
                     _TabItem(
-                      icon: Icons.account_balance_wallet_outlined,
-                      selectedIcon: Icons.account_balance_wallet_rounded,
+                      icon: CentliChromeIconData.wallet,
                       label: '资产',
                       selected: selectedBranch == 3,
                       onTap: () => onBranch(3),
                     ),
                     _TabItem(
-                      icon: Icons.person_outline,
-                      selectedIcon: Icons.person_rounded,
+                      icon: CentliChromeIconData.me,
                       label: '我的',
                       selected: selectedBranch == 4,
                       onTap: () => onBranch(4),
@@ -230,7 +227,11 @@ class _BookkeepingPill extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.add_rounded, color: Colors.white, size: 22),
+                CentliChromeIcon(
+                  CentliChromeIconData.plus,
+                  size: 20,
+                  color: Colors.white,
+                ),
                 SizedBox(width: 2),
                 Text(
                   '记一笔',
@@ -253,15 +254,13 @@ class _BookkeepingPill extends StatelessWidget {
 class _TabItem extends StatelessWidget {
   const _TabItem({
     required this.icon,
-    required this.selectedIcon,
     required this.label,
     required this.selected,
     required this.onTap,
     this.badge = 0,
   });
 
-  final IconData icon;
-  final IconData selectedIcon;
+  final CentliChromeIconData icon;
   final String label;
   final bool selected;
   final VoidCallback onTap;
@@ -281,11 +280,7 @@ class _TabItem extends StatelessWidget {
             Badge(
               isLabelVisible: badge > 0,
               label: Text(badge > 99 ? '99+' : ''),
-              child: Icon(
-                selected ? selectedIcon : icon,
-                size: 22,
-                color: color,
-              ),
+              child: CentliChromeIcon(icon, size: 22, color: color),
             ),
             const SizedBox(height: 2),
             Text(

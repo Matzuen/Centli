@@ -13,6 +13,7 @@ import '../../platform/home_widget/centli_home_widget_sync.dart';
 import '../../platform/notifications/notification_listener_stub.dart';
 
 import '../../core/widgets/glass.dart';
+import '../../core/icons/centli_chrome_icon.dart';
 import '../../core/widgets/ledger_switcher.dart';
 
 
@@ -54,8 +55,9 @@ class MePage extends ConsumerWidget {
                       color: CentliTheme.softBlue.withValues(alpha: 0.12),
                       shape: BoxShape.circle,
                     ),
-                    child: const Icon(
-                      Icons.savings_rounded,
+                    child: const CentliChromeIcon(
+                      CentliChromeIconData.book,
+                      size: 24,
                       color: CentliTheme.softBlue,
                     ),
                   ),
@@ -352,7 +354,7 @@ class _QuickTiles extends ConsumerWidget {
     final tiles = [
       _QuickTile(
         key: const Key('me_tile_auto'),
-        icon: Icons.notifications_active_rounded,
+        icon: CentliChromeIconData.bell,
         colors: const [CentliTheme.brandGreen, CentliTheme.brandSea],
         title: '自动记账',
         subtitle: NotificationCaptureStub.supported
@@ -367,7 +369,7 @@ class _QuickTiles extends ConsumerWidget {
       ),
       _QuickTile(
         key: const Key('me_tile_budget'),
-        icon: Icons.pie_chart_rounded,
+        icon: CentliChromeIconData.pie,
         colors: const [CentliTheme.brandSea, CentliTheme.brandBlue],
         title: '预算',
         subtitle: '月度 · 分类',
@@ -375,7 +377,7 @@ class _QuickTiles extends ConsumerWidget {
       ),
       _QuickTile(
         key: const Key('me_tile_recurring'),
-        icon: Icons.event_repeat_rounded,
+        icon: CentliChromeIconData.repeat,
         colors: const [CentliTheme.brandBlue, CentliTheme.brandIndigo],
         title: '周期记账',
         subtitle: '工资 / 房租到点补记',
@@ -383,7 +385,7 @@ class _QuickTiles extends ConsumerWidget {
       ),
       _QuickTile(
         key: const Key('me_tile_ai'),
-        icon: Icons.auto_awesome_rounded,
+        icon: CentliChromeIconData.spark,
         colors: const [CentliTheme.brandIndigo, CentliTheme.brandPrimary],
         title: 'AI 增强',
         subtitle: '识别 · 智能填单',
@@ -421,7 +423,7 @@ class _QuickTile extends StatelessWidget {
     this.trailing,
   });
 
-  final IconData icon;
+  final CentliChromeIconData icon;
   final List<Color> colors;
   final String title;
   final String subtitle;
@@ -450,7 +452,7 @@ class _QuickTile extends StatelessWidget {
                   ),
                   borderRadius: BorderRadius.circular(11),
                 ),
-                child: Icon(icon, size: 20, color: Colors.white),
+                child: CentliChromeIcon(icon, size: 20, color: Colors.white),
               ),
               const Spacer(),
               if (trailing != null)

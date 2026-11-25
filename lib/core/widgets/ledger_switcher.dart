@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../app/theme.dart';
 import '../../data/db/centli_database.dart';
 import '../../data/db/database_provider.dart';
+import '../icons/centli_chrome_icon.dart';
 import 'glass.dart';
 
 final ledgerSwitcherLedgersProvider = StreamProvider<List<Ledger>>((ref) {
@@ -105,9 +106,9 @@ class CentliLedgerSwitcher extends ConsumerWidget {
                       ),
                     ),
                     const SizedBox(width: 2),
-                    Icon(
-                      Icons.keyboard_arrow_down_rounded,
-                      size: 22,
+                    CentliChromeIcon(
+                      CentliChromeIconData.chevDown,
+                      size: 18,
                       color: scheme.onSurfaceVariant,
                     ),
                   ],
@@ -130,8 +131,8 @@ class CentliLedgerSwitcher extends ConsumerWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(
-                      Icons.menu_book_rounded,
+                    const CentliChromeIcon(
+                      CentliChromeIconData.book,
                       size: 15,
                       color: CentliTheme.brandPrimary,
                     ),
@@ -147,9 +148,9 @@ class CentliLedgerSwitcher extends ConsumerWidget {
                             ),
                       ),
                     ),
-                    const Icon(
-                      Icons.keyboard_arrow_down_rounded,
-                      size: 18,
+                    const CentliChromeIcon(
+                      CentliChromeIconData.chevDown,
+                      size: 16,
                       color: CentliTheme.brandPrimary,
                     ),
                   ],
