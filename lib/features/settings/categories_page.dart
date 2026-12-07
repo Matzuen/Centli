@@ -580,6 +580,7 @@ Future<void> promptCreateCategory(
   final result = await _promptCategoryEditor(
     context,
     title: parentId == null ? '新建分类' : '新建子分类',
+    categoryKind: kind,
   );
   if (result == null) return;
   await ref.read(databaseProvider).createCategory(
@@ -601,6 +602,7 @@ Future<void> promptRenameCategory(
     title: '编辑分类',
     initialName: cat.name,
     initialIconKey: cat.icon,
+    categoryKind: cat.kind,
   );
   if (result == null) return;
   if (result.name != cat.name || result.iconKey != cat.icon) {
@@ -689,6 +691,7 @@ class _CategoryEditorResult {
 Future<_CategoryEditorResult?> _promptCategoryEditor(
   BuildContext context, {
   required String title,
+  required String categoryKind,
   String initialName = '',
   String? initialIconKey,
 }) async {
@@ -713,6 +716,7 @@ Future<_CategoryEditorResult?> _promptCategoryEditor(
                         ctx,
                         currentIconKey: iconKey,
                         entityName: ctrl.text.trim(),
+                        categoryKind: categoryKind,
                       );
                       if (picked != null) {
                         setLocal(() => iconKey = picked.iconKey);
@@ -722,6 +726,7 @@ Future<_CategoryEditorResult?> _promptCategoryEditor(
                       children: [
                         CentliIconChip(
                           name: ctrl.text.trim().isEmpty ? '分类' : ctrl.text.trim(),
+                          kind: categoryKind,
                           iconKey: iconKey,
                           size: 56,
                         ),

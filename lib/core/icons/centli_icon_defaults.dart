@@ -3,36 +3,35 @@
 /// the full SVG catalog map on cold start.
 library;
 
-String? defaultIconKeyForCategoryName(String name) {
-  switch (name.trim()) {
-    case '餐饮':
-      return 'restaurant';
-    case '交通':
-      return 'directions_car';
-    case '日用':
-      return 'shopping_bag';
-    case '居住':
-      return 'home';
-    case '娱乐':
-      return 'sports_esports';
-    case '医疗':
-      return 'local_hospital';
-    case '教育':
-      return 'menu_book';
-    case '其他':
-      return 'more_horiz';
-    case '工资':
-      return 'payments';
-    case '红包':
-      return 'red_packet';
-    case '理财':
-      return 'trending_up';
-    case '转账':
-      return 'transfer';
-    default:
-      return null;
-  }
+// First choices from the approved artwork, kept lightweight for DB seeding.
+const _defaultCategoryArtwork = <String, (String, String)>{
+  '餐饮': ('dining', 'cat_dining_tableware'),
+  '交通': ('traffic', 'cat_traffic_commute'),
+  '日用': ('daily', 'cat_daily_shopping_basket'),
+  '居住': ('housing', 'cat_housing_house'),
+  '娱乐': ('leisure', 'cat_leisure_gamepad'),
+  '医疗': ('health', 'cat_health_first_aid_kit'),
+  '教育': ('education', 'cat_education_graduation_cap'),
+  '其他支出': ('other-out', 'cat_other_out_misc'),
+  '工资': ('salary', 'cat_salary_salary'),
+  '红包': ('gifts', 'cat_gifts_red_envelope'),
+  '理财': ('invest', 'cat_invest_invest'),
+  '其他收入': ('other-in', 'cat_other_in_other_in'),
+  '转账': ('transfer', 'cat_transfer_transfer'),
+};
+
+(String, String)? _categoryArtwork(String name, String? kind) {
+  final normalized = name.trim();
+  return _defaultCategoryArtwork[normalized == '其他'
+      ? (kind?.trim() == 'in' ? '其他收入' : '其他支出')
+      : normalized];
 }
+
+String? defaultArtworkGroupForCategoryName(String name, {String? kind}) =>
+    _categoryArtwork(name, kind)?.$1;
+
+String? defaultIconKeyForCategoryName(String name, {String? kind}) =>
+    _categoryArtwork(name, kind)?.$2;
 
 String? defaultIconKeyForAccount({
   required String name,
@@ -45,7 +44,9 @@ String? defaultIconKeyForAccount({
   final n = name.trim();
   final lower = n.toLowerCase();
   final tn = (typeName ?? '').trim();
-  if (n.contains('微信') || lower.contains('wechat') || lower.contains('weixin')) {
+  if (n.contains('微信') ||
+      lower.contains('wechat') ||
+      lower.contains('weixin')) {
     return 'wechat';
   }
   if (n.contains('支付宝') || lower.contains('alipay')) return 'alipay';

@@ -1,0 +1,55 @@
+# Chinese display name | asset slug | App Store ID
+01|电商与消费|SHOPPING
+闲鱼|xianyu|510909506
+唯品会|vipshop|417200582
+得物|dewu|1012871328
+1688|1688|507097717
+苏宁易购|suning|424598114
+屈臣氏|watsons|1181251682
+Nike 耐克|nike|1606462833
+迪卡侬|decathlon|1088839185
+02|超市与买菜|GROCERY
+盒马|hema|1063183999
+叮咚买菜|dingdong|768082524
+永辉|yonghui|1061504496
+山姆会员店|sams-club|818237113
+Costco 开市客|costco|1457942022
+朴朴超市|pupu|1144025167
+麦德龙|metro|1540021694
+小象超市|xiaoxiang|1444411068
+03|餐饮与饮品|FOOD & DRINK
+大众点评|dianping|351091731
+瑞幸咖啡|luckin|1296749505
+星巴克|starbucks|499819758
+蜜雪冰城|mixue|1504835619
+肯德基|kfc|587238847
+麦当劳|mcdonalds|1054598922
+喜茶|heytea|1412534170
+海底捞|haidilao|553115181
+04|出行与旅行|TRAVEL
+高德地图|amap|461703208
+百度地图|baidu-maps|452186370
+携程旅行|ctrip|379395415
+铁路12306|railway-12306|564818797
+哈啰|hellobike|1165227346
+T3 出行|t3|1460554848
+曹操出行|caocao|1034208598
+同程旅行|ly|475966832
+05|社交与影音|MEDIA
+抖音|douyin|1142110895
+快手|kuaishou|440948110
+微博|weibo|350962117
+小红书|xiaohongshu|741292507
+知乎|zhihu|432274380
+豆瓣|douban|907002334
+QQ 音乐|qq-music|414603431
+爱奇艺|iqiyi|393765873
+06|生活与服务|SERVICES
+顺丰速运|sf-express|899529698
+菜鸟|cainiao|951610982
+中国邮政|china-post|661697937
+途虎养车|tuhu|943708006
+宜家|ikea|1487448370
+无印良品|muji|6746192256
+华住会|huazhu|556808349
+亚朵|atour|1113883381

@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>厘记 Centli · 分类图标审阅</title>
+  <style><!-- STYLE --></style>
+</head>
+<body>
+  <div id="review">
+    <svg class="symbol-library" width="0" height="0" aria-hidden="true"><defs><!-- SYMBOLS --></defs></svg>
+    <header class="masthead">
+      <div class="eyebrow"><span class="wordmark">CENTLI</span><span class="dash"></span>图标设计审阅 <span class="version">提案 01 · 未上线</span></div>
+      <div class="heading-layout">
+        <div>
+          <h1>厘记<span>小物集</span></h1>
+          <p>给每一笔账，画一个好认的小物件。</p>
+        </div>
+        <div class="headline-stats" aria-label="图标覆盖范围">
+          <div><strong><!-- TOTAL --></strong><span>全新图形</span></div>
+          <div><strong>13</strong><span>默认分类</span></div>
+          <div><strong>30+</strong><span>每类可选</span></div>
+        </div>
+      </div>
+      <div class="hero-icons" aria-label="13 个默认分类的建议图标"><!-- HEROES --></div>
+    </header>
+    <div class="workspace">
+      <nav class="group-nav" aria-label="切换图标分类"><!-- NAV --></nav>
+      <main class="collection" id="collection">
+        <div class="catalog-toolbar">
+          <label class="search-wrap"><span class="search-mark" aria-hidden="true"></span><input id="query" type="search" placeholder="搜图标，例如 咖啡、地铁" aria-label="搜图标名称"></label>
+          <div class="control-set">
+            <label class="select-wrap"><span>图标</span><select id="size" aria-label="图标预览尺寸"><option value="16">16 px</option><option value="24">24 px</option><option value="32" selected>32 px</option><option value="40">40 px</option></select></label>
+            <button type="button" id="theme" class="control" aria-pressed="false">深色</button>
+            <button type="button" id="saved" class="control" aria-pressed="false">已选 <span id="saved-count">0</span></button>
+          </div>
+        </div>
+        <label class="mobile-select">分类 <select id="mobile-group" aria-label="手机端选择分类"></select></label>
+        <div class="section-title">
+          <div><p id="kicker" class="kicker">支出 / 01</p><h2 id="group-title">餐饮</h2><p class="caption" id="group-caption">从一餐饭到一杯茶</p></div>
+          <span class="count" id="results" role="status">30 个候选</span>
+        </div>
+        <div class="icon-grid" id="icon-grid"><!-- TILES --></div>
+        <p id="empty" class="empty" hidden></p>
+      </main>
+      <aside class="inspector" aria-label="图标细节">
+        <div class="inspector-head"><p class="kicker">近看</p><span>SVG / 32 × 32</span></div>
+        <div id="selected-icon" class="inspector-icon"></div>
+        <h2 id="selected-title">餐具</h2>
+        <p class="specimen-id" id="selected-key">dining-tableware</p>
+        <div class="inspector-actions">
+          <button type="button" id="bookmark" class="control" aria-pressed="false">标记候选</button>
+          <button type="button" id="export" class="control">下载 SVG</button>
+        </div>
+        <section class="usage">
+          <h3>放进记账界面</h3>
+          <p>同一图形预览 16 / 24 / 32 px</p>
+          <div class="specimens" id="specimens"></div>
+          <div id="transaction" class="transaction"></div>
+          <p class="note">圆角墨线 · 单色浅填<br>不依赖颜色区分含义</p>
+        </section>
+      </aside>
+    </div>
+    <footer><span>Centli 小物集 · 仅供审阅</span><span>没有替换应用图标，也没有读取真实账单</span></footer>
+    <script type="application/json" id="manifest"><!-- MANIFEST --></script>
+    <script><!-- BEHAVIOR --></script>
+  </div>
+</body>
+</html>

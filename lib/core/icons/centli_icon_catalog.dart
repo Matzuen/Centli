@@ -1,6 +1,35 @@
 import 'package:flutter/material.dart';
 
-/// One selectable icon backed by a downloaded SVG under assets/icons/.
+import 'centli_category_legacy_keys.dart';
+import 'centli_icon_defaults.dart';
+
+part 'centli_category_artwork.part.dart';
+part 'centli_icon_supplement.part.dart';
+
+/// Reviewed colors for a drawing; official brand assets have no category tone.
+class CentliCategoryTone {
+  const CentliCategoryTone({
+    required this.lightTile,
+    required this.lightInk,
+    required this.lightWash,
+    required this.lightAccent,
+    required this.darkTile,
+    required this.darkInk,
+    required this.darkWash,
+    required this.darkAccent,
+  });
+
+  final Color lightTile;
+  final Color lightInk;
+  final Color lightWash;
+  final Color lightAccent;
+  final Color darkTile;
+  final Color darkInk;
+  final Color darkWash;
+  final Color darkAccent;
+}
+
+/// One selectable icon backed by a local SVG or raster file under assets/icons/.
 class CentliIconEntry {
   const CentliIconEntry({
     required this.key,
@@ -8,6 +37,7 @@ class CentliIconEntry {
     required this.asset,
     this.bg,
     this.fg,
+    this.tone,
   });
 
   final String key;
@@ -15,10 +45,15 @@ class CentliIconEntry {
   final String asset;
   final Color? bg;
   final Color? fg;
+  final CentliCategoryTone? tone;
 }
 
 class CentliIconGroup {
-  const CentliIconGroup({required this.id, required this.title, required this.entries});
+  const CentliIconGroup({
+    required this.id,
+    required this.title,
+    required this.entries,
+  });
   final String id;
   final String title;
   final List<CentliIconEntry> entries;
@@ -65,14 +100,111 @@ const Map<String, String> kCentliIconKeyAliases = {
   'two_wheeler': 'motorcycle',
 };
 
-String resolveCentliIconKey(String? key) {
+/// Resolves old display keys without rewriting stored or backed-up entities.
+String resolveCentliIconKey(
+  String? key, {
+  String? categoryName,
+  String? categoryKind,
+}) {
   final k = (key ?? '').trim();
-  if (k.isEmpty) return k;
-  return kCentliIconKeyAliases[k] ?? k;
+  // The old glyph was shared by both directions. Use the category's kind,
+  // so a rename never changes the drawing behind a stored icon key.
+  if (k == 'more_horiz' && categoryKind?.trim() == 'in') {
+    return 'cat_other_in_other_in';
+  }
+  final legacy = kCentliIconKeyAliases[k] ?? k;
+  return kLegacyCategoryIconKeys[k] ?? kLegacyCategoryIconKeys[legacy] ?? legacy;
 }
 
-List<CentliIconGroup> get centliIconGroups => _groups;
+CentliIconGroup _categoryShelf(String id, String title, List<String> groups) =>
+    CentliIconGroup(
+      id: id,
+      title: title,
+      entries: List.unmodifiable([
+        for (final group in groups) ..._centliCategoryArtwork[group]!,
+      ]),
+    );
+
+CentliIconGroup _brandShelf(String sourceId, String id, String title) {
+  final base = _groups.firstWhere((group) => group.id == sourceId);
+  return CentliIconGroup(
+    id: id,
+    title: title,
+    entries: List.unmodifiable([
+      for (final icon in [
+        ...base.entries,
+        ...?_centliSupplementalIconEntries[sourceId],
+        if (sourceId == 'payment')
+          // Two payment marks were historically grouped under money.
+          ..._groups
+              .firstWhere((group) => group.id == 'money')
+              .entries
+              .where((entry) => entry.key == 'yuebao' || entry.key == 'ecny'),
+      ])
+        if (!kLegacyCategoryIconKeys.containsKey(icon.key)) icon,
+    ]),
+  );
+}
+
+/// Only approved drawings and unchanged brand assets are selectable.
+final List<CentliIconGroup> centliIconGroups = List.unmodifiable([
+  _categoryShelf('money', '金钱', ['invest', 'salary', 'other-in', 'transfer']),
+  _categoryShelf('payment', '支付', ['payment']),
+  _categoryShelf('bank', '银行', ['bank']),
+  _categoryShelf('food', '食物', ['dining']),
+  _categoryShelf('life', '生活', ['daily', 'leisure']),
+  _categoryShelf('transport', '交通', ['traffic']),
+  _categoryShelf('home', '居家', ['housing']),
+  _categoryShelf('electronics', '电子', ['electronics']),
+  _categoryShelf('office', '办公', ['office']),
+  _categoryShelf('health', '医疗', ['health']),
+  _categoryShelf('education', '教育', ['education']),
+  _categoryShelf('gifts', '红包', ['gifts']),
+  _categoryShelf('other', '杂项', ['other-out']),
+  _brandShelf('bank', 'bank-brand', '银行标识'),
+  _brandShelf('payment', 'payment-brand', '支付标识'),
+  _brandShelf('brand', 'brand', '品牌标识'),
+]);
+
+List<CentliIconEntry> centliIconEntriesForDefaultCategory({
+  required String name,
+  required String kind,
+}) {
+  final group = defaultArtworkGroupForCategoryName(name, kind: kind);
+  return _centliCategoryArtwork[group] ?? const [];
+}
+
 Map<String, CentliIconEntry> get centliIconByKey => _byKeyEntries;
+
+String? centliIconGroupForCategoryName(String name) {
+  switch (name.trim()) {
+    case '餐饮':
+      return 'food';
+    case '交通':
+      return 'transport';
+    case '日用':
+    case '娱乐':
+      return 'life';
+    case '医疗':
+      return 'health';
+    case '居住':
+      return 'home';
+    case '教育':
+      return 'education';
+    case '其他':
+    case '其他支出':
+      return 'other';
+    case '红包':
+      return 'gifts';
+    case '工资':
+    case '理财':
+    case '其他收入':
+    case '转账':
+      return 'money';
+    default:
+      return null;
+  }
+}
 
 String? assetPathForIconKey(String? key) {
   final k = resolveCentliIconKey(key);
@@ -91,12 +223,10 @@ String? assetPathForIconKey(String? key) {
 ({String glyph, Color bg, Color fg})? brandGlyphForKey(String? key) => null;
 IconData? iconDataForKey(String? key) => null;
 
-Map<String, CentliIconEntry>? _byKeyEntriesCache;
-
-Map<String, CentliIconEntry> get _byKeyEntries => _byKeyEntriesCache ??= {
-      for (final g in _groups)
-        for (final e in g.entries) e.key: e,
-    };
+final Map<String, CentliIconEntry> _byKeyEntries = Map.unmodifiable({
+  for (final g in centliIconGroups)
+    for (final e in g.entries) e.key: e,
+});
 
 const List<CentliIconGroup> _groups = [
   CentliIconGroup(

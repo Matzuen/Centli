@@ -475,16 +475,14 @@ class _AccountTxnTile extends ConsumerWidget {
   }
 
   Future<({String name, String? icon})> _categoryMeta(CentliDatabase db) async {
-    if (txn.type == 'transfer') {
-      return (name: '转账', icon: 'swap_horiz');
-    }
-    if (txn.categoryId == null || txn.categoryId!.isEmpty) {
-      return (name: '未分类', icon: null);
-    }
-    final cat = await db.getCategory(txn.categoryId!);
+    final categoryId = txn.categoryId;
+    final cat = categoryId == null || categoryId.isEmpty
+        ? null
+        : await db.getCategory(categoryId);
     final n = (cat?.name ?? '').trim();
+    final fallback = txn.type == 'transfer' ? '转账' : '未分类';
     return (
-      name: n.isNotEmpty ? n : '未分类',
+      name: n.isNotEmpty ? n : fallback,
       icon: cat?.icon,
     );
   }

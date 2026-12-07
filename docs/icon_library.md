@@ -1,76 +1,31 @@
 # 图标库（Icon Library）
 
-> 状态：2026-10-17。供执行方（Grok Bot）与后续维护者阅读。
-> 管线：`tools/icon_pack/`。工单：`BOT_TASKS_ICON.md`。
+## 当前运行库
 
-## 1. 结构
+- **510 枚 Centli 原创分类图标**，共 17 组，每组 30 枚。13 个默认分类各有独立的 30 枚推荐（8 组支出、4 组收入、1 组转账，共 390 枚）。通用支付、通用银行、电子、办公各有 30 枚额外绘图。金钱、食物、生活、交通、居家等主题入口索引同一批原创图标，不重复计数。
+- **148 枚既有品牌标识**保留原键和素材，与原创通用图标分开，分别可在「支付标识」「银行标识」「品牌标识」中选择。旧金钱组的数字人民币和余额宝标识改从「支付标识」进入，仍使用原文件。已收集的发布方应用图标有来源页与 SHA-256 记录，见 `prototype/centli-icon-library/official-assets.json`；应用图标不等同于企业 VI 标志，商标权归各品牌所有者。
+- 新 SVG 在 `assets/icons/category/`，采用 32 × 32 透明画布和 1.85 px 圆角描边；`lib/core/icons/centli_category_artwork.part.dart` 提供图标键、名称、资源路径和深浅色配色。不改 SVG 轮廓即可切换配色，底块由界面绘制。
 
-- **11 个家族**，与 `assets/icons/` 目录一一对应：
-  `money` 金钱 / `payment` 支付 / `bank` 银行 / `brand` 品牌 / `food` 食物 / `life` 生活 /
-  `transport` 交通 / `home` 居家 / `electronics` 电子 / `office` 办公 / `other` 其他
-- 每个图标 = 一个 SVG 文件 + 一条 `CentliIconEntry`（`lib/core/icons/centli_icon_catalog.dart`）。
-- 运行时查询：`centliIconByKey` / `assetPathForIconKey`；汉字图标走 `hanzi:` 前缀回退。
-- 家族切换与网格选择见 `lib/core/widgets/icon_picker_sheet.dart`。
+`lib/core/icons/centli_icon_catalog.dart` 负责运行时索引（`centliIconByKey`、`assetPathForIconKey`）；`centli_icon_defaults.dart` 中的记录元组把默认分类名、推荐组和首选键关联起来。选择器在 `lib/core/widgets/icon_picker_sheet.dart`。
 
-## 2. 当前规模与覆盖率
+## 兼容旧账本
 
-| 家族 | 图标数 | 参照 Finch 的覆盖率 |
-|---|---|---|
-| money | 69 | 68% |
-| food | 38 | 63% |
-| home | 28 | 72% |
-| life | 40 | 70% |
-| transport | 23 | 68% |
-| office | 25 | 68% |
-| electronics | 21 | 70% |
-| other | 34 | 71% |
-| payment | 15 | 12%（品牌类，有意不追平） |
-| bank | 18 | 11%（品牌类，有意不追平） |
-| brand | 12 | 30%（品牌类，有意不追平） |
-| **合计** | **323** | — |
+旧通用图标不再作为图形展示或供用户选择。`lib/core/icons/centli_category_legacy_keys.dart` 在显示时将旧键解析为新图标，不改写账本、账户、备份或导入数据，不需要数据库迁移。旧版「其他」支出和收入的同名键根据分类方向分别显示。品牌键和 `hanzi:` 自定义汉字保持原有行为。
 
-目标：**通用家族 ~70%，品牌类保持现状**。不追求与参照产品数量一致。
+旧通用素材与目录条目仍保存在仓库，供查阅及审计；旧通用图库目录不再整目录注册进 Flutter。`payment/` 仍整目录打包现有标识，其中历史 `bank_card.svg`、`credit_card.svg` 虽随目录打包，但不用于显示。`money/ecny.svg` 和 `money/yuebao.svg` 是继续单独打包的两个品牌标识。
 
-## 3. 图标从哪来（许可）
+## 修改和校验
 
-只用仓库内已 vendored 的图标包（`assets/_icon_packs/*.icons.json`，均已跟踪）：
-
-| 包 | 许可 | 用途 |
-|---|---|---|
-| `phosphor` | MIT | 通用图标的**主力来源**（256×256，风格与现有图标一致） |
-| `remix` | Apache-2.0 | 备选 |
-| `simple-icons` | CC0 | 品牌 logo（商标仍归各品牌） |
-| `arcticons` | CC BY-SA 4.0 | 谨慎使用：会引入**署名 + 相同方式共享**义务 |
-
-**不要**从任何第三方 App 的安装包里提取图标或字体。家族分类法可以借鉴，图形资产不行。
-
-## 4. 加图标的唯一正确姿势
+修改 `prototype/category-icon-review/artwork/` 的绘图源数据或对应的审阅样式；保留已发布的 ID，不要直接修改导出的 SVG 或 Dart part。预览和 Flutter 导出共用绘图源数据。
 
 ```bash
-# 1) 编辑 tools/icon_pack/targets.json，追加
-#    { "family": "money", "key": "currency_chf", "label": "瑞士法郎",
-#      "source": "phosphor", "name": "currency-chf" }
-
-# 2) 干跑：确认能全部解析（unresolved 必须为 0）
-python tools/icon_pack/sync_icons.py
-
-# 3) 落地：写 SVG + 追加 catalog 条目（幂等，重复执行安全）
-python tools/icon_pack/sync_icons.py --apply
-
-# 4) 验收
-flutter analyze --no-pub          # 必须 No issues found
-python tools/icon_pack/audit_icons.py   # 三层一致性必须 0 处问题
+node prototype/category-icon-review/build.mjs
+node prototype/category-icon-review/build.mjs --export-app
+node prototype/category-icon-review/build.mjs --export-app --check
+python tools/icon_pack/audit_icons.py
+flutter test test/icon_library_coverage_test.dart
 ```
 
-`key` 已存在时自动跳过；`name` 找不到时不静默失败，会进 `unresolved` 列表。
+`--export-app --check` 验证预览及导出内容与源稿一致，`audit_icons.py` 另行检查 Dart 条目、资源路径与打包声明、默认图标和旧键映射。历史图标包工具 `tools/icon_pack/sync_icons.py` 和旧图鉴 `prototype/centli-icon-library/build-library.py` 仅用于维护旧源数据与追溯素材，不能用于更新当前原创图标库。审计报告里的历史覆盖率也不代表当前运行库。
 
-## 5. 三条禁止事项
-
-1. **不要跑 `dart format` 重排 `centli_icon_catalog.dart`**：该文件在本次改动前就不符合 `dart format`，整体重排会产生大量与本工单无关的 diff。
-2. **不要往 `bank` / `payment` / `brand` 里堆量**：这些家族以品牌 logo 为主，商标风险与业务价值不匹配。需要某个具体品牌时单独提工单。
-3. **不要提交 `_re_finch/`**：该目录在 `.gitignore` 中，是逆向分析的工作区（含第三方 App 的字体与渲染图），不应进入仓库。
-
-## 6. 常见故障
-
-- **条目"消失"**：若 `centli_icon_catalog.dart` 正被编辑器打开，编辑器可能用旧缓冲区覆盖磁盘。表现为 catalog 条目数回落、但新 SVG 还在。处理：重新 `--apply`，并在编辑器里 *Reload from Disk*。
-- **图标显示为空白**：`audit_icons.py` 会报「条目指向的资产缺失」或「默认图标键无法解析」，按报告补齐即可。
+不要仿绘品牌标志；使用发布方提供的素材并保留来源记录，不从第三方应用安装包提取图标或字体。

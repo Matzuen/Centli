@@ -1,0 +1,332 @@
+[
+  {
+    "number": "01",
+    "title": "餐饮与食材",
+    "english": "FOOD & DRINK",
+    "items": [
+      {
+        "name": "餐饮",
+        "slug": "dining",
+        "isDefault": true,
+        "file": "icons/dining.svg"
+      },
+      {
+        "name": "早餐",
+        "slug": "breakfast",
+        "isDefault": false,
+        "file": "icons/breakfast.svg"
+      },
+      {
+        "name": "外卖",
+        "slug": "takeout",
+        "isDefault": false,
+        "file": "icons/takeout.svg"
+      },
+      {
+        "name": "咖啡",
+        "slug": "coffee",
+        "isDefault": false,
+        "file": "icons/coffee.svg"
+      },
+      {
+        "name": "茶饮",
+        "slug": "tea",
+        "isDefault": false,
+        "file": "icons/tea.svg"
+      },
+      {
+        "name": "甜点",
+        "slug": "dessert",
+        "isDefault": false,
+        "file": "icons/dessert.svg"
+      },
+      {
+        "name": "水果",
+        "slug": "fruit",
+        "isDefault": false,
+        "file": "icons/fruit.svg"
+      },
+      {
+        "name": "买菜",
+        "slug": "groceries",
+        "isDefault": false,
+        "file": "icons/groceries.svg"
+      }
+    ]
+  },
+  {
+    "number": "02",
+    "title": "交通与出行",
+    "english": "GETTING AROUND",
+    "items": [
+      {
+        "name": "交通",
+        "slug": "transport",
+        "isDefault": true,
+        "file": "icons/transport.svg"
+      },
+      {
+        "name": "地铁",
+        "slug": "subway",
+        "isDefault": false,
+        "file": "icons/subway.svg"
+      },
+      {
+        "name": "公交",
+        "slug": "bus",
+        "isDefault": false,
+        "file": "icons/bus.svg"
+      },
+      {
+        "name": "打车",
+        "slug": "taxi",
+        "isDefault": false,
+        "file": "icons/taxi.svg"
+      },
+      {
+        "name": "骑行",
+        "slug": "bike",
+        "isDefault": false,
+        "file": "icons/bike.svg"
+      },
+      {
+        "name": "加油",
+        "slug": "fuel",
+        "isDefault": false,
+        "file": "icons/fuel.svg"
+      },
+      {
+        "name": "机票",
+        "slug": "flight",
+        "isDefault": false,
+        "file": "icons/flight.svg"
+      },
+      {
+        "name": "旅行",
+        "slug": "luggage",
+        "isDefault": false,
+        "file": "icons/luggage.svg"
+      }
+    ]
+  },
+  {
+    "number": "03",
+    "title": "日用与居住",
+    "english": "HOME & DAILY",
+    "items": [
+      {
+        "name": "日用",
+        "slug": "shopping",
+        "isDefault": true,
+        "file": "icons/shopping.svg"
+      },
+      {
+        "name": "居住",
+        "slug": "housing",
+        "isDefault": true,
+        "file": "icons/housing.svg"
+      },
+      {
+        "name": "房租",
+        "slug": "rent",
+        "isDefault": false,
+        "file": "icons/rent.svg"
+      },
+      {
+        "name": "水电",
+        "slug": "utilities",
+        "isDefault": false,
+        "file": "icons/utilities.svg"
+      },
+      {
+        "name": "衣物",
+        "slug": "clothes",
+        "isDefault": false,
+        "file": "icons/clothes.svg"
+      },
+      {
+        "name": "家具",
+        "slug": "furniture",
+        "isDefault": false,
+        "file": "icons/furniture.svg"
+      },
+      {
+        "name": "维修",
+        "slug": "repair",
+        "isDefault": false,
+        "file": "icons/repair.svg"
+      },
+      {
+        "name": "快递",
+        "slug": "parcel",
+        "isDefault": false,
+        "file": "icons/parcel.svg"
+      }
+    ]
+  },
+  {
+    "number": "04",
+    "title": "娱乐与兴趣",
+    "english": "PLAY & HOBBIES",
+    "items": [
+      {
+        "name": "娱乐",
+        "slug": "entertainment",
+        "isDefault": true,
+        "file": "icons/entertainment.svg"
+      },
+      {
+        "name": "电影",
+        "slug": "film",
+        "isDefault": false,
+        "file": "icons/film.svg"
+      },
+      {
+        "name": "音乐",
+        "slug": "music",
+        "isDefault": false,
+        "file": "icons/music.svg"
+      },
+      {
+        "name": "运动",
+        "slug": "sports",
+        "isDefault": false,
+        "file": "icons/sports.svg"
+      },
+      {
+        "name": "户外",
+        "slug": "outdoors",
+        "isDefault": false,
+        "file": "icons/outdoors.svg"
+      },
+      {
+        "name": "宠物",
+        "slug": "pet",
+        "isDefault": false,
+        "file": "icons/pet.svg"
+      },
+      {
+        "name": "订阅",
+        "slug": "subscription",
+        "isDefault": false,
+        "file": "icons/subscription.svg"
+      },
+      {
+        "name": "摄影",
+        "slug": "camera",
+        "isDefault": false,
+        "file": "icons/camera.svg"
+      }
+    ]
+  },
+  {
+    "number": "05",
+    "title": "医疗与学习",
+    "english": "CARE & LEARNING",
+    "items": [
+      {
+        "name": "医疗",
+        "slug": "medical",
+        "isDefault": true,
+        "file": "icons/medical.svg"
+      },
+      {
+        "name": "药品",
+        "slug": "medicine",
+        "isDefault": false,
+        "file": "icons/medicine.svg"
+      },
+      {
+        "name": "牙科",
+        "slug": "dental",
+        "isDefault": false,
+        "file": "icons/dental.svg"
+      },
+      {
+        "name": "教育",
+        "slug": "education",
+        "isDefault": true,
+        "file": "icons/education.svg"
+      },
+      {
+        "name": "学费",
+        "slug": "tuition",
+        "isDefault": false,
+        "file": "icons/tuition.svg"
+      },
+      {
+        "name": "文具",
+        "slug": "stationery",
+        "isDefault": false,
+        "file": "icons/stationery.svg"
+      },
+      {
+        "name": "健身",
+        "slug": "fitness",
+        "isDefault": false,
+        "file": "icons/fitness.svg"
+      },
+      {
+        "name": "护理",
+        "slug": "personal-care",
+        "isDefault": false,
+        "file": "icons/personal-care.svg"
+      }
+    ]
+  },
+  {
+    "number": "06",
+    "title": "收入与资金",
+    "english": "MONEY & TRANSFERS",
+    "items": [
+      {
+        "name": "工资",
+        "slug": "salary",
+        "isDefault": true,
+        "file": "icons/salary.svg"
+      },
+      {
+        "name": "红包",
+        "slug": "red-packet",
+        "isDefault": true,
+        "file": "icons/red-packet.svg"
+      },
+      {
+        "name": "理财",
+        "slug": "investment",
+        "isDefault": true,
+        "file": "icons/investment.svg"
+      },
+      {
+        "name": "转账",
+        "slug": "transfer",
+        "isDefault": true,
+        "file": "icons/transfer.svg"
+      },
+      {
+        "name": "退款",
+        "slug": "refund",
+        "isDefault": false,
+        "file": "icons/refund.svg"
+      },
+      {
+        "name": "奖金",
+        "slug": "bonus",
+        "isDefault": false,
+        "file": "icons/bonus.svg"
+      },
+      {
+        "name": "其他支出",
+        "slug": "other-expense",
+        "isDefault": true,
+        "file": "icons/other-expense.svg"
+      },
+      {
+        "name": "其他收入",
+        "slug": "other-income",
+        "isDefault": true,
+        "file": "icons/other-income.svg"
+      }
+    ]
+  }
+]

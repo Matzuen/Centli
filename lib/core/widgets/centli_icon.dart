@@ -2,12 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../icons/centli_icon_catalog.dart';
+import '../icons/centli_icon_defaults.dart';
 import 'category_visuals.dart';
 
-/// Soft circle/rounded chip showing a downloaded SVG, hanzi fallback, or auto.
+/// Soft circle/rounded chip showing a local icon asset, hanzi fallback, or auto.
 ///
 /// Storage conventions for [iconKey]:
-/// - catalog key (e.g. `wechat`, `restaurant`) → SVG under assets/icons/
+/// - catalog or legacy alias (e.g. `wechat`, `cat_dining_tableware`)
 /// - `hanzi:餐` / `hanzi:餐饮` → 1–2 Chinese characters
 /// - null / empty → heuristics from [name] / [kind]
 class CentliIconChip extends StatelessWidget {
@@ -32,15 +33,16 @@ class CentliIconChip extends StatelessWidget {
       name: name,
       kind: kind,
       iconKey: iconKey,
+      brightness: Theme.of(context).brightness,
     );
-    final radius =
-        roundedSquare ? BorderRadius.circular(size * 0.28) : null;
+    final radius = roundedSquare ? BorderRadius.circular(size * 0.28) : null;
 
     Widget child;
     if (visual.hanzi != null) {
       child = Text(
         visual.hanzi!,
         textAlign: TextAlign.center,
+        textScaler: TextScaler.noScaling,
         style: TextStyle(
           color: visual.fg,
           fontWeight: FontWeight.w700,
@@ -49,15 +51,31 @@ class CentliIconChip extends StatelessWidget {
         ),
       );
     } else if (visual.asset != null) {
-      child = SvgPicture.asset(
-        visual.asset!,
-        width: visual.keepColors ? size * 0.72 : size * 0.52,
-        height: visual.keepColors ? size * 0.72 : size * 0.52,
-        colorFilter: visual.keepColors
-            ? null
-            : ColorFilter.mode(visual.fg, BlendMode.srcIn),
-        fit: BoxFit.contain,
-      );
+      final asset = visual.asset!;
+      final isRaster =
+          asset.endsWith('.png') ||
+          asset.endsWith('.jpg') ||
+          asset.endsWith('.webp');
+      child = isRaster
+          ? ClipRRect(
+              borderRadius: BorderRadius.circular(size * 0.2),
+              child: Image.asset(
+                asset,
+                width: size * 0.86,
+                height: size * 0.86,
+                fit: BoxFit.contain,
+              ),
+            )
+          : SvgPicture.asset(
+              asset,
+              width: visual.keepColors ? size * 0.72 : size * 0.52,
+              height: visual.keepColors ? size * 0.72 : size * 0.52,
+              colorFilter: visual.keepColors
+                  ? null
+                  : ColorFilter.mode(visual.fg, BlendMode.srcIn),
+              colorMapper: visual.colorMapper,
+              fit: BoxFit.contain,
+            );
     } else {
       child = Icon(visual.icon, size: size * 0.48, color: visual.fg);
     }
@@ -69,7 +87,10 @@ class CentliIconChip extends StatelessWidget {
         color: visual.bg,
         shape: roundedSquare ? BoxShape.rectangle : BoxShape.circle,
         borderRadius: radius,
-        border: Border.all(color: const Color(0xFFE8E8E8), width: 1),
+        border: Border.all(
+          color: visual.borderColor ?? const Color(0xFFE8E8E8),
+          width: 1,
+        ),
       ),
       alignment: Alignment.center,
       child: child,
@@ -86,6 +107,8 @@ class CentliVisual {
     this.hanzi,
     this.asset,
     this.keepColors = false,
+    this.colorMapper,
+    this.borderColor,
   });
 
   final Color bg;
@@ -94,8 +117,10 @@ class CentliVisual {
   final String? hanzi;
   final String? asset;
 
-  /// Brand marks (bank logos) keep their own fills instead of a single tint.
+  /// Category art and brand marks use several colors instead of a flat tint.
   final bool keepColors;
+  final ColorMapper? colorMapper;
+  final Color? borderColor;
 }
 
 /// Resolve SVG / hanzi / colors for any entity with [iconKey].
@@ -103,11 +128,13 @@ class CentliVisual {
 /// Priority:
 /// 1. Free-text `hanzi:…`
 /// 2. Catalog SVG asset
-/// 3. Name / kind heuristics (Material fallback)
+/// 3. Approved default artwork for automatic categories
+/// 4. Name / kind heuristics for other entities
 CentliVisual resolveCentliVisual({
   required String name,
   String? kind,
   String? iconKey,
+  Brightness brightness = Brightness.light,
 }) {
   final key = (iconKey ?? '').trim();
 
@@ -118,35 +145,96 @@ CentliVisual resolveCentliVisual({
     return CentliVisual(bg: colors.$1, fg: colors.$2, hanzi: hanzi);
   }
 
-  if (key.isNotEmpty) {
-    final resolved = resolveCentliIconKey(key);
-    final entry = centliIconByKey[resolved];
-    final asset = entry?.asset ?? assetPathForIconKey(resolved);
-    if (asset != null) {
-      // Multicolor SVGs from iconfont keep fills; chip uses a soft neutral pad.
-      const keepColors = true;
-      final tint = brandColorsForKey(resolved);
-      if (tint != null) {
-        return CentliVisual(
-          asset: asset,
-          bg: const Color(0xFFF4F6F8),
-          fg: tint.fg,
-          keepColors: keepColors,
-        );
-      }
-      final colors = colorsForName(name.isNotEmpty ? name : resolved);
+  final resolved = resolveCentliIconKey(
+    key,
+    categoryName: name,
+    categoryKind: kind,
+  );
+  final entry =
+      centliIconByKey[resolved] ??
+      centliIconByKey[_automaticCategoryArtwork(name, kind)];
+  if (entry != null) {
+    final tone = entry.tone;
+    if (tone != null) {
+      final dark = brightness == Brightness.dark;
+      final background = dark ? tone.darkTile : tone.lightTile;
+      final ink = dark ? tone.darkInk : tone.lightInk;
       return CentliVisual(
-        asset: asset,
-        bg: const Color(0xFFF4F6F8),
-        fg: entry?.fg ?? colors.$2,
-        keepColors: keepColors,
+        asset: entry.asset,
+        bg: background,
+        fg: ink,
+        keepColors: true,
+        colorMapper: dark ? _DarkCategoryColors(tone) : null,
+        borderColor: Color.alphaBlend(ink.withValues(alpha: 0.1), background),
       );
     }
+
+    // Keep official brand marks and the neutral plate they were shown on.
+    final colors = colorsForName(name.isNotEmpty ? name : resolved);
+    return CentliVisual(
+      asset: entry.asset,
+      bg: const Color(0xFFF4F6F8),
+      fg: entry.fg ?? colors.$2,
+      keepColors: true,
+    );
   }
 
-  // 3) Auto heuristics.
-  final legacy = categoryVisual(name: name, kind: kind, iconKey: null);
+  final legacy = categoryVisual(name: name, kind: kind);
   return CentliVisual(icon: legacy.icon, bg: legacy.bg, fg: legacy.fg);
+}
+
+String? _automaticCategoryArtwork(String name, String? kind) {
+  final direction = kind?.trim();
+  if (direction == 'transfer') {
+    return defaultIconKeyForCategoryName('转账', kind: direction);
+  }
+  if (direction != 'in' && direction != 'out') return null;
+  final exact = defaultIconKeyForCategoryName(name, kind: direction);
+  if (exact != null) return exact;
+
+  // Keep the familiar name heuristics, but show an approved drawing even for
+  // imported or custom categories that are set to automatic.
+  final guessed = switch (categoryVisual(name: name, kind: direction).icon) {
+    Icons.restaurant_rounded => '餐饮',
+    Icons.card_giftcard_rounded => '红包',
+    Icons.directions_car_filled_rounded => '交通',
+    Icons.shopping_bag_rounded => '日用',
+    Icons.home_rounded => '居住',
+    Icons.album_rounded || Icons.sports_esports_rounded => '娱乐',
+    Icons.local_hospital_rounded => '医疗',
+    Icons.menu_book_rounded => '教育',
+    Icons.payments_rounded => '工资',
+    Icons.trending_up_rounded => '理财',
+    Icons.swap_horiz_rounded => '转账',
+    _ => '其他',
+  };
+  return defaultIconKeyForCategoryName(guessed, kind: direction);
+}
+
+class _DarkCategoryColors extends ColorMapper {
+  const _DarkCategoryColors(this.tone);
+
+  final CentliCategoryTone tone;
+
+  @override
+  Color substitute(
+    String? id,
+    String elementName,
+    String attributeName,
+    Color color,
+  ) {
+    if (color == tone.lightInk) return tone.darkInk;
+    if (color == tone.lightAccent) return tone.darkAccent;
+    if (color == tone.lightWash) return tone.darkWash;
+    return color;
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is _DarkCategoryColors && other.tone == tone;
+
+  @override
+  int get hashCode => tone.hashCode;
 }
 
 /// 1–2 character initials from [name] (for “用名称首字” in the picker).

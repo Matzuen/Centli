@@ -1,0 +1,57 @@
+# App Store ID | stable key | display name
+[bank]
+1217785007|hsbc-cn|汇丰银行
+487144078|standard-chartered|渣打银行
+1445849433|hang-seng|恒生银行
+905248973|bea|东亚银行
+935679867|dbs|星展银行
+933478568|fubon|富邦华一银行
+994103968|webank|微众银行
+1441395090|su-merchants|苏商银行
+435060143|nanjing|南京银行
+531012674|ningbo|宁波银行
+518566498|jiangsu|江苏银行
+591591500|hangzhou|杭州银行
+487994173|zheshang|浙商银行
+1333865141|shanghai-rural|上海农商银行
+1381334034|beijing-rural|北京农商银行
+594429562|shenzhen-rural|深圳农商银行
+509982592|guangzhou-rural|广州农商银行
+673024464|chongqing-rural|重庆农商银行
+765677471|chengdu|成都银行
+913470979|changsha|长沙银行
+485543769|chongqing|重庆银行
+617997246|tianjin|天津银行
+625770678|qingdao|青岛银行
+967227066|xiamen|厦门银行
+976924873|xiamen-intl|厦门国际银行
+591741696|huishang|徽商银行
+560711601|qilu|齐鲁银行
+1488574111|zhengzhou|郑州银行
+972572473|zhongyuan|中原银行
+953441141|xian|西安银行
+1025746703|guiyang|贵阳银行
+1296768462|jilin|吉林银行
+[payment]
+1571652872|ecny|数字人民币
+600273928|quickpass|云闪付
+663338402|payoneer|Payoneer 派安盈
+612261027|wise|Wise
+6778651698|pingpong|PingPong
+1537521807|airwallex|Airwallex 空中云汇
+6497650745|worldfirst|万里汇
+1446518392|pandaremit|熊猫速汇
+424716908|western-union|Western Union|us
+1065921908|ria|Ria 汇款|us
+674258465|remitly|Remitly|us
+1413346006|taptap-send|Taptap Send|us
+932493382|revolut|Revolut|us
+711923939|cash-app|Cash App|us
+351727428|venmo|Venmo|us
+867619606|moneygram|MoneyGram|us
+1464496236|kakao-pay|Kakao Pay|us
+1210638245|alipay-hk|AlipayHK|us
+925436649|mercado-pago|Mercado Pago|us
+473941634|paytm|Paytm|us
+1170055821|phonepe|PhonePe|us
+1200315258|bhim|BHIM UPI|us
