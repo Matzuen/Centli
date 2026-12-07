@@ -111,3 +111,6 @@ assets/_icon_packs/*.icons.json
 
 # Golden CJK font (~17MB); download per test/golden/fonts/README.md
 test/golden/fonts/*.ttf
+
+# Local Superdesign UI context and draft cache
+/.superdesign/

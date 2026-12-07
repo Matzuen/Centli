@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../app/shell.dart';
 import '../../app/theme.dart';
 import '../../core/constants/pref_keys.dart';
 import '../settings/budget_warn_service.dart';
@@ -226,6 +227,15 @@ class _HomePageState extends ConsumerState<HomePage> {
   final _selectedTxnIds = <String>{};
   var _selectingTxns = false;
 
+  void _switchMode(int mode) {
+    if (_mode == mode) return;
+    setState(() {
+      _mode = mode;
+      _selectingTxns = false;
+      _selectedTxnIds.clear();
+    });
+  }
+
   void _exitTxnSelect() {
     setState(() {
       _selectingTxns = false;
@@ -288,6 +298,14 @@ class _HomePageState extends ConsumerState<HomePage> {
   @override
   Widget build(BuildContext context) {
     final ledgerAsync = ref.watch(currentLedgerProvider);
+    ref.listen(currentLedgerProvider.select((value) => value.valueOrNull?.id), (
+      previous,
+      next,
+    ) {
+      if (next != null && previous != next && _selectingTxns) {
+        _exitTxnSelect();
+      }
+    });
     final hide = ref.watch(hideAmountProvider);
     final lockOn = ref.watch(appLockEnabledProvider).valueOrNull ?? false;
     final range = ref.watch(homeRangeProvider);
@@ -439,11 +457,20 @@ class _HomePageState extends ConsumerState<HomePage> {
               return Column(
                 children: [
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
+                    padding: const EdgeInsets.fromLTRB(
+                      CentliSpacing.pageH,
+                      CentliSpacing.dense,
+                      CentliSpacing.item,
+                      CentliSpacing.dense,
+                    ),
                     child: Row(
                       children: [
-                        const Flexible(child: CentliLedgerSwitcher.title()),
-                        const Spacer(),
+                        const Expanded(
+                          child: Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: CentliLedgerSwitcher.pill(),
+                          ),
+                        ),
                         IconButton(
                           key: const Key('home_pending_entry'),
                           tooltip: pendingCount > 0
@@ -462,28 +489,42 @@ class _HomePageState extends ConsumerState<HomePage> {
                           ),
                         ),
                         IconButton(
-                          tooltip: '截图记账',
-                          onPressed: () =>
-                              importCaptureFromScreenshot(context, ref),
-                          icon: const CentliChromeIcon(CentliChromeIconData.scan),
-                        ),
-                        IconButton(
                           tooltip: '搜索账单',
                           onPressed: () => context.push('/home/search'),
                           icon: const CentliChromeIcon(
                             CentliChromeIconData.search,
                           ),
                         ),
+                        PopupMenuButton<_CaptureAction>(
+                          tooltip: '更多记账方式',
+                          onSelected: (action) {
+                            switch (action) {
+                              case _CaptureAction.quick:
+                                AppShell.openQuickBookkeeping(context);
+                              case _CaptureAction.screenshot:
+                                importCaptureFromScreenshot(context, ref);
+                            }
+                          },
+                          itemBuilder: (context) => const [
+                            PopupMenuItem(
+                              value: _CaptureAction.quick,
+                              child: Text('快速记账'),
+                            ),
+                            PopupMenuItem(
+                              value: _CaptureAction.screenshot,
+                              child: Text('截图记账'),
+                            ),
+                          ],
+                        ),
                       ],
                     ),
                   ),
                   Padding(
-                    // 底部留白收窄：净资产卡片稍微上移。
                     padding: const EdgeInsets.fromLTRB(
                       CentliSpacing.pageH,
-                      CentliSpacing.item,
-                      CentliSpacing.pageH,
                       CentliSpacing.dense,
+                      CentliSpacing.pageH,
+                      CentliSpacing.section,
                     ),
                     child: Container(
                       padding: const EdgeInsets.all(4),
@@ -499,30 +540,14 @@ class _HomePageState extends ConsumerState<HomePage> {
                             child: _ModeTab(
                               label: '概览',
                               selected: _mode == 0,
-                              onTap: () => setState(() {
-                                _mode = 0;
-                                _selectingTxns = false;
-                                _selectedTxnIds.clear();
-                              }),
+                              onTap: () => _switchMode(0),
                             ),
                           ),
                           Expanded(
                             child: _ModeTab(
                               label: '日历',
                               selected: _mode == 1,
-                              onTap: () {
-                                final now = DateTime.now();
-                                setState(() {
-                                  _mode = 1;
-                                  _calendarDay = null;
-                                  _calendarMonth ??= DateTime(
-                                    now.year,
-                                    now.month,
-                                  );
-                                  _selectingTxns = false;
-                                  _selectedTxnIds.clear();
-                                });
-                              },
+                              onTap: () => _switchMode(1),
                             ),
                           ),
                         ],
@@ -537,17 +562,15 @@ class _HomePageState extends ConsumerState<HomePage> {
                           ref.read(databaseProvider),
                           ref.read(pendingExternalWriteTickProvider.notifier),
                         );
-                        ref.invalidate(
-                          _rangeTxProvider((
-                            ledgerId: ledgerId,
-                            key: range.key,
-                            startMs: range.startMs,
-                            endMs: range.endMs,
-                          )),
-                        );
+                        ref.invalidate(_rangeTxProvider(args));
                         ref.invalidate(_rangeBaseProvider(baseArgs));
                         ref.invalidate(_dailyExpenseProvider(baseArgs));
                         ref.invalidate(_dailyIncomeProvider(baseArgs));
+                        if (_mode == 1) {
+                          ref.invalidate(_rangeTxProvider(calArgs));
+                          ref.invalidate(_dailyIncomeProvider(calBaseArgs));
+                          ref.invalidate(_dailyExpenseProvider(calBaseArgs));
+                        }
                         ref.invalidate(currentLedgerProvider);
                         ref.invalidate(
                           _netWorthHomeProvider((
@@ -568,7 +591,8 @@ class _HomePageState extends ConsumerState<HomePage> {
                         );
                       },
                       child: ListView(
-                        key: ValueKey(_mode),
+                        key: PageStorageKey('home/$ledgerId/$_mode'),
+                        physics: const AlwaysScrollableScrollPhysics(),
                         padding: const EdgeInsets.fromLTRB(
                           CentliSpacing.pageH,
                           0,
@@ -726,7 +750,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                                                   ),
                                                   FilledButton(
                                                     onPressed: () =>
-                                                        showBookkeepingSheet(
+                                                        AppShell.openBookkeeping(
                                                           context,
                                                         ),
                                                     child: const Text('记第一笔'),
@@ -817,36 +841,40 @@ class _HomePageState extends ConsumerState<HomePage> {
                     ),
                   ),
                   if (_selectingTxns)
-                    Padding(
-                      // 抬到底栏上方，不被玻璃 NavigationBar 盖住；盖住底栏区域也可接受
-                      padding: const EdgeInsets.only(
-                        bottom: CentliSpacing.pageBottomNav - 40,
-                      ),
-                      child: Material(
-                        color: scheme.surface.withValues(alpha: 0.96),
-                        elevation: 6,
+                    Material(
+                      color: scheme.surface,
+                      elevation: 3,
+                      child: SizedBox(
+                        width: double.infinity,
                         child: Padding(
-                          padding: const EdgeInsets.fromLTRB(4, 6, 8, 6),
-                          child: Row(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          child: Wrap(
+                            alignment: WrapAlignment.spaceEvenly,
+                            crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               TextButton(
                                 onPressed: _exitTxnSelect,
                                 child: const Text('取消'),
                               ),
-                              Expanded(
-                                child: Text(
-                                  '已选 ${_selectedTxnIds.length} 项',
-                                  textAlign: TextAlign.center,
-                                  style: Theme.of(context).textTheme.titleSmall
-                                      ?.copyWith(fontWeight: FontWeight.w700),
-                                ),
+                              Text(
+                                '已选 ${_selectedTxnIds.length} 项',
+                                style: Theme.of(context).textTheme.titleSmall
+                                    ?.copyWith(fontWeight: FontWeight.w700),
                               ),
                               TextButton(
                                 onPressed: () {
                                   final list =
                                       recent.valueOrNull ??
                                       const <Transaction>[];
-                                  _selectAllTxns(list);
+                                  _selectAllTxns([
+                                    for (final txn in list)
+                                      if (_txnFilter == 'all' ||
+                                          txn.type == _txnFilter)
+                                        txn,
+                                  ]);
                                 },
                                 child: const Text('全选'),
                               ),
@@ -1016,6 +1044,8 @@ bool _isSameLocalDay(Transaction txn, DateTime day) {
       local.day == day.day;
 }
 
+enum _CaptureAction { quick, screenshot }
+
 class _TxnTypeFilterBar extends StatelessWidget {
   const _TxnTypeFilterBar({required this.value, required this.onChanged});
 
@@ -1079,20 +1109,29 @@ class _ModeTab extends StatelessWidget {
     final fg = !selected
         ? scheme.onSurfaceVariant
         : (dark ? scheme.onPrimaryContainer : scheme.onSurface);
-    return Material(
-      color: bg,
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: Material(
+        color: bg,
         borderRadius: BorderRadius.circular(18),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 9),
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-              color: fg,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Center(
+                child: Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: fg,
+                  ),
+                ),
+              ),
             ),
           ),
         ),

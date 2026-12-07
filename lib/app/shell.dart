@@ -17,17 +17,32 @@ class AppShell extends ConsumerStatefulWidget {
 
   final StatefulNavigationShell navigationShell;
 
-  /// Load traditional manual bookkeeping sheet (deferred).
-  static Future<void> openBookkeeping(BuildContext context) async {
-    await bookkeeping.loadLibrary();
-    if (!context.mounted) return;
-    await bookkeeping.showBookkeepingSheet(context);
-  }
+  static final _entryOpen = Expando<bool>();
 
-  static Future<void> openQuickBookkeeping(BuildContext context) async {
-    await quick_bk.loadLibrary();
-    if (!context.mounted) return;
-    await quick_bk.showQuickBookkeepingSheet(context);
+  static Future<void> openBookkeeping(BuildContext context) =>
+      _openEntry(context, quick: false);
+
+  static Future<void> openQuickBookkeeping(BuildContext context) =>
+      _openEntry(context, quick: true);
+
+  static Future<void> _openEntry(
+    BuildContext context, {
+    required bool quick,
+  }) async {
+    final navigator = Navigator.of(context, rootNavigator: true);
+    if (_entryOpen[navigator] == true) return;
+    _entryOpen[navigator] = true;
+    try {
+      if (quick) {
+        await quick_bk.loadLibrary();
+        if (context.mounted) await quick_bk.showQuickBookkeepingSheet(context);
+      } else {
+        await bookkeeping.loadLibrary();
+        if (context.mounted) await bookkeeping.showBookkeepingSheet(context);
+      }
+    } finally {
+      _entryOpen[navigator] = null;
+    }
   }
 
   @override
@@ -76,6 +91,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     // Branch 2 is the placeholder for 记一笔; keep prior tab highlighted while sheet is open.
     final rawIndex = navigationShell.currentIndex;
     final selectedBranch = rawIndex == 2 ? 0 : rawIndex;
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
 
     return PopScope(
       canPop: false,
@@ -84,16 +100,24 @@ class _AppShellState extends ConsumerState<AppShell> {
         _onRootBack();
       },
       child: CentliGradientScaffold(
-        // 内容延伸到底栏后方，BackdropFilter 才能采到页面内容。
-        extendBody: true,
-        body: navigationShell,
-        bottomNavigationBar: _CentliMainBar(
-          selectedBranch: selectedBranch,
-          pendingCount: pendingCount,
-          onBranch: _goBranch,
-          onBookkeeping: () => AppShell.openBookkeeping(context),
-          onBookkeepingLongPress: () => AppShell.openQuickBookkeeping(context),
+        body: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: CentliSpacing.tabMaxWidth,
+            ),
+            child: navigationShell,
+          ),
         ),
+        bottomNavigationBar: keyboardOpen
+            ? null
+            : _CentliMainBar(
+                selectedBranch: selectedBranch,
+                pendingCount: pendingCount,
+                onBranch: _goBranch,
+                onBookkeeping: () => AppShell.openBookkeeping(context),
+                onBookkeepingLongPress: () =>
+                    AppShell.openQuickBookkeeping(context),
+              ),
       ),
     );
   }
@@ -117,29 +141,29 @@ class _CentliMainBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bottom = MediaQuery.paddingOf(context).bottom;
-    final left = MediaQuery.paddingOf(context).left;
-    final right = MediaQuery.paddingOf(context).right;
+    final theme = Theme.of(context);
+    final height = 50 + MediaQuery.textScalerOf(context).scale(12);
 
     return Material(
-      color: Colors.transparent,
-      elevation: 0,
-      child: CentliGlass(
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-        blur: true,
-        sigma: CentliTheme.glassSigma,
-        tint: CentliTheme.glassNavTint(context),
-        borderColor: CentliTheme.glassBorder(context),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              height: 64,
-              child: Padding(
-                padding: EdgeInsets.only(
-                  left: left > 2 ? left : 2,
-                  right: right > 2 ? right : 2,
-                ),
+      key: const Key('centli_main_bar'),
+      color: theme.colorScheme.surface,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(color: theme.colorScheme.outlineVariant),
+          ),
+        ),
+        child: SafeArea(
+          top: false,
+          minimum: const EdgeInsets.fromLTRB(6, 0, 6, 4),
+          child: Align(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: CentliSpacing.tabMaxWidth,
+              ),
+              child: SizedBox(
+                height: height,
                 child: Row(
                   children: [
                     _TabItem(
@@ -155,14 +179,16 @@ class _CentliMainBar extends StatelessWidget {
                       selected: selectedBranch == 1,
                       onTap: () => onBranch(1),
                     ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 2,
-                        vertical: 9,
-                      ),
-                      child: _BookkeepingPill(
-                        onTap: onBookkeeping,
-                        onLongPress: onBookkeepingLongPress,
+                    Expanded(
+                      flex: 2,
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 152),
+                          child: _BookkeepingPill(
+                            onTap: onBookkeeping,
+                            onLongPress: onBookkeepingLongPress,
+                          ),
+                        ),
                       ),
                     ),
                     _TabItem(
@@ -181,8 +207,7 @@ class _CentliMainBar extends StatelessWidget {
                 ),
               ),
             ),
-            SizedBox(height: bottom > 0 ? bottom : 6),
-          ],
+          ),
         ),
       ),
     );
@@ -190,59 +215,55 @@ class _CentliMainBar extends StatelessWidget {
 }
 
 class _BookkeepingPill extends StatelessWidget {
-  const _BookkeepingPill({
-    required this.onTap,
-    required this.onLongPress,
-  });
+  const _BookkeepingPill({required this.onTap, required this.onLongPress});
 
   final VoidCallback onTap;
   final VoidCallback onLongPress;
 
   @override
   Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: CentliTheme.heroGrad(context),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: Colors.white.withValues(alpha: 0.55),
-          width: 1,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: CentliTheme.brandPrimary.withValues(alpha: 0.28),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      hint: '长按打开快速记账',
+      button: true,
       child: Material(
-        color: Colors.transparent,
+        color: scheme.primary,
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
+          key: const Key('centli_bookkeeping_entry'),
           onTap: onTap,
           onLongPress: onLongPress,
-          borderRadius: BorderRadius.circular(16),
-          child: const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                CentliChromeIcon(
-                  CentliChromeIconData.plus,
-                  size: 20,
-                  color: Colors.white,
-                ),
-                SizedBox(width: 2),
-                Text(
-                  '记一笔',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 13,
-                    height: 1.1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      CentliChromeIcon(
+                        CentliChromeIconData.plus,
+                        size: 20,
+                        color: scheme.onPrimary,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        '记一笔',
+                        style: TextStyle(
+                          color: scheme.onPrimary,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ],
+              ),
             ),
           ),
         ),
@@ -269,31 +290,54 @@ class _TabItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final color = selected ? CentliTheme.brandPrimary : scheme.onSurfaceVariant;
+    final color = selected
+        ? scheme.onPrimaryContainer
+        : scheme.onSurfaceVariant;
     return Expanded(
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Badge(
-              isLabelVisible: badge > 0,
-              label: Text(badge > 99 ? '99+' : ''),
-              child: CentliChromeIcon(icon, size: 22, color: color),
+      child: Semantics(
+        selected: selected,
+        button: true,
+        label: badge > 0 ? '$label，$badge 笔待确认' : label,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: ExcludeSemantics(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: selected
+                        ? scheme.primaryContainer
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 2,
+                    ),
+                    child: Badge(
+                      isLabelVisible: badge > 0,
+                      child: CentliChromeIcon(icon, size: 22, color: color),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.15,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: selected ? scheme.primary : scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 10.5,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-                color: color,
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );

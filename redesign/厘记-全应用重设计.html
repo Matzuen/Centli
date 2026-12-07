@@ -1,0 +1,1484 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>厘记 · 全应用重设计（顺手版）</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23159D98'/%3E%3Cstop offset='.5' stop-color='%233A84B5'/%3E%3Cstop offset='1' stop-color='%236D55D9'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='9' fill='url(%23g)'/%3E%3Ctext x='16' y='22' font-size='16' font-family='sans-serif' font-weight='700' text-anchor='middle' fill='white'%3E厘%3C/text%3E%3C/svg%3E">
+<style>
+/* ================= 令牌：青 → 绿 → 紫 ================= */
+:root{
+  --teal:#159D98; --sea:#1C93B5; --blue:#3A84B5; --indigo:#5468D4; --pur:#6D55D9; --violet:#8A4FCB;
+  --grad:linear-gradient(135deg,#159D98 0%,#3A84B5 52%,#6D55D9 100%);
+  --grad-h:linear-gradient(90deg,#159D98,#6D55D9);
+  --bg:#F2F5F6; --bg2:#ECEFF3;
+  --surf:#FFFFFF; --surf2:#F3F5F8; --surf3:#E9EDF2;
+  --ink:#171B22; --ink2:#5B6472; --ink3:#99A1AD;
+  --line:rgba(20,32,52,.08); --line2:rgba(20,32,52,.14);
+  --inc:#119089; --exp:#171B22; --warn:#D98A2B; --danger:#E0484D;
+  --shadow:0 1px 2px rgba(16,24,40,.04),0 8px 24px rgba(16,24,40,.06);
+  --shadow-lg:0 24px 60px rgba(20,30,60,.22),0 2px 8px rgba(20,30,60,.08);
+  --glass:rgba(255,255,255,.78);
+  --glow1:rgba(21,157,152,.16); --glow2:rgba(109,85,217,.16);
+  --duo:.16; --sw:1.8;
+  --stage:#E9EEEF;
+}
+.dark{
+  --teal:#3CC7BC; --sea:#4BB3D6; --blue:#6EA4D8; --indigo:#7D8CF0; --pur:#9A86FF; --violet:#B58AF0;
+  --grad:linear-gradient(135deg,#2FB7AE 0%,#4E90C8 52%,#8E78F5 100%);
+  --grad-h:linear-gradient(90deg,#2FB7AE,#8E78F5);
+  --bg:#0F1216; --bg2:#14181D;
+  --surf:#191E25; --surf2:#20262E; --surf3:#29303A;
+  --ink:#EEF1F5; --ink2:#A6AFBC; --ink3:#6D7684;
+  --line:rgba(255,255,255,.07); --line2:rgba(255,255,255,.13);
+  --inc:#3CC7BC; --exp:#EEF1F5;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.25);
+  --shadow-lg:0 24px 60px rgba(0,0,0,.6),0 2px 8px rgba(0,0,0,.4);
+  --glass:rgba(25,30,37,.82);
+  --glow1:rgba(60,199,188,.10); --glow2:rgba(154,134,255,.12);
+  --stage:#0B0D10;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{
+  font-family:"MiSans","HarmonyOS Sans SC","PingFang SC","Source Han Sans SC",system-ui,-apple-system,"Segoe UI",sans-serif;
+  color:var(--ink);
+  background:
+    radial-gradient(800px 500px at 8% -10%,var(--glow1),transparent 70%),
+    radial-gradient(800px 560px at 100% 110%,var(--glow2),transparent 70%),
+    var(--stage);
+  background-attachment:fixed;min-height:100vh;-webkit-font-smoothing:antialiased;
+  transition:background-color .25s,color .25s;
+}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
+input,textarea{font:inherit;color:inherit}
+.ic{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:var(--sw);stroke-linecap:round;stroke-linejoin:round;display:block}
+.ic.sm{width:16px;height:16px}
+.ic.xs{width:13px;height:13px}
+.ic.lg{width:26px;height:26px}
+
+/* ================= 舞台 ================= */
+.topbar{max-width:1240px;margin:0 auto;padding:22px 20px 0;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:12px;margin-right:auto}
+.brand .mk{width:42px;height:42px;border-radius:13px;background:var(--grad);display:grid;place-items:center;color:#fff;font-weight:800;font-size:18px;box-shadow:0 8px 22px rgba(58,132,181,.32)}
+.brand h1{margin:0;font-size:19px;letter-spacing:.2px}
+.brand p{margin:2px 0 0;font-size:12.5px;color:var(--ink2)}
+.nav{display:flex;gap:6px;flex-wrap:wrap}
+.nav button{height:36px;padding:0 13px;border-radius:18px;font-size:13px;background:var(--glass);border:1px solid var(--line);color:var(--ink2);backdrop-filter:blur(14px);transition:all .15s}
+.nav button:hover{color:var(--ink);border-color:var(--line2)}
+.nav button.on{background:var(--ink);color:var(--bg);border-color:transparent;font-weight:600}
+.nav .sep{width:1px;background:var(--line2);margin:6px 2px}
+.nav button.tool.on{background:var(--grad);color:#fff}
+
+.stage{max-width:1240px;margin:0 auto;padding:26px 20px 40px;display:grid;grid-template-columns:420px 1fr;gap:56px;align-items:start}
+.phone-col{display:flex;flex-direction:column;align-items:center;gap:14px;position:sticky;top:14px}
+.caption{margin:0;font-size:12px;color:var(--ink3);text-align:center;max-width:360px;line-height:1.6}
+@media(max-width:980px){.stage{grid-template-columns:1fr;gap:28px}.phone-col{position:static}}
+
+/* ================= 手机 ================= */
+.phone{
+  position:relative;width:390px;height:844px;border-radius:46px;overflow:hidden;isolation:isolate;
+  background:
+    radial-gradient(420px 300px at 0% 0%,var(--glow1),transparent 70%),
+    radial-gradient(420px 320px at 100% 100%,var(--glow2),transparent 70%),
+    var(--bg);
+  box-shadow:0 40px 90px rgba(20,30,50,.28),0 0 0 1px rgba(0,0,0,.18),inset 0 0 0 7px rgba(255,255,255,.5);
+}
+.dark .phone{box-shadow:0 40px 90px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.08),inset 0 0 0 7px rgba(255,255,255,.04)}
+.sb{position:absolute;top:0;left:0;right:0;height:44px;z-index:30;display:flex;align-items:center;justify-content:space-between;padding:6px 30px 0;font-size:13px;font-weight:600;pointer-events:none;
+  background:linear-gradient(var(--bg) 55%,transparent)}
+.sb-r{display:flex;gap:5px;align-items:center}
+.sb-r i{display:block;width:15px;height:9px;border-radius:2.5px;background:currentColor;opacity:.6}
+.sb-r i.b{width:22px;opacity:.8}
+.screen{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;padding:48px 16px 128px;scrollbar-width:none}
+.screen::-webkit-scrollbar{display:none}
+.screen.sub{padding-bottom:110px}
+
+.hd{display:flex;align-items:center;gap:6px;height:48px;margin-bottom:6px}
+.hd h1{margin:0 0 0 4px;font-size:22px;letter-spacing:.2px}
+.hd .sp{flex:1}
+.ib{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;color:var(--ink2);transition:background .15s}
+.ib:hover{background:var(--surf2);color:var(--ink)}
+.ledger{display:flex;align-items:center;gap:7px;height:40px;padding:0 12px 0 10px;border-radius:14px;background:var(--surf);box-shadow:var(--shadow);font-size:14px}
+.ledger b{font-weight:700}
+.ledger .ic:first-child{color:var(--teal)}
+.back{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;background:var(--surf);box-shadow:var(--shadow)}
+
+.card{background:var(--surf);border-radius:22px;box-shadow:var(--shadow)}
+.sec-h{display:flex;align-items:baseline;justify-content:space-between;margin:18px 4px 9px;font-size:13px;font-weight:700;color:var(--ink2)}
+.sec-h em{font-style:normal;font-weight:400;font-size:11.5px;color:var(--ink3)}
+
+/* 首页 hero */
+.hero{position:relative;padding:18px 18px 16px;border-radius:26px;color:#fff;background:var(--grad);overflow:hidden;
+  box-shadow:0 16px 36px rgba(58,110,181,.30)}
+.hero::after{content:"";position:absolute;right:-60px;top:-70px;width:220px;height:220px;border-radius:50%;background:rgba(255,255,255,.10)}
+.hero::before{content:"";position:absolute;left:-40px;bottom:-90px;width:200px;height:200px;border-radius:50%;background:rgba(255,255,255,.06)}
+.hero>*{position:relative;z-index:1}
+.hero-top{display:flex;align-items:center;justify-content:space-between;font-size:13px;opacity:.92}
+.eye{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;background:rgba(255,255,255,.16)}
+.hero-amt{font-size:38px;font-weight:800;letter-spacing:-.5px;margin:4px 0 6px;font-variant-numeric:tabular-nums;line-height:1.1}
+.hero-amt .cur,.big .cur{font-size:20px;font-weight:700;margin-right:3px;opacity:.85}
+.hero-amt small,.big small{font-size:20px;opacity:.85}
+.hero-row{display:flex;gap:18px;font-size:12.5px;opacity:.92}
+.hero-row b{font-weight:700;font-variant-numeric:tabular-nums;margin-left:3px}
+.bud{margin-top:14px}
+.bud-bar{height:8px;border-radius:4px;background:rgba(255,255,255,.24);overflow:hidden}
+.bud-bar i{display:block;height:100%;border-radius:4px;background:#fff;transition:width .4s ease}
+.bud-txt{display:flex;justify-content:space-between;margin-top:7px;font-size:11.5px;opacity:.9}
+.bud-txt b{font-variant-numeric:tabular-nums}
+
+/* 待确认条 */
+.pend{display:flex;align-items:center;gap:11px;margin-top:12px;padding:11px 12px 11px 11px;border-radius:20px;background:var(--surf);box-shadow:var(--shadow);cursor:pointer;width:100%;text-align:left}
+.pend-ic{position:relative;width:42px;height:42px;border-radius:14px;display:grid;place-items:center;color:var(--pur);background:color-mix(in srgb,var(--pur) 12%,transparent)}
+.pend-ic i{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--danger);color:#fff;font-size:10.5px;font-style:normal;font-weight:700;display:grid;place-items:center;box-shadow:0 0 0 2px var(--surf)}
+.pend-m{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.pend-m b{font-size:14px}
+.pend-m span{font-size:11.5px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pend-go{height:36px;padding:0 13px;border-radius:12px;background:var(--grad-h);color:#fff;font-size:12.5px;font-weight:700;display:grid;place-items:center;flex:none}
+
+/* 常用模板 */
+.tpls{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px 2px}
+.tpls::-webkit-scrollbar{display:none}
+.tpl{flex:none;display:flex;align-items:center;gap:8px;height:52px;padding:0 14px 0 8px;border-radius:18px;background:var(--surf);box-shadow:var(--shadow);user-select:none;-webkit-user-select:none;touch-action:pan-x;transition:transform .12s}
+.tpl:active{transform:scale(.97)}
+.tpl b{font-size:13px;font-weight:600}
+.tpl span{font-size:12.5px;color:var(--ink2);font-variant-numeric:tabular-nums}
+.tpl.add{color:var(--ink3);padding:0 14px;border:1.5px dashed var(--line2);box-shadow:none;background:transparent}
+
+/* 类别 tile */
+.tile{width:40px;height:40px;border-radius:13px;display:grid;place-items:center;flex:none;color:var(--c);background:color-mix(in srgb,var(--c) 13%,transparent)}
+.tile.s{width:36px;height:36px;border-radius:12px}
+.tile.xs{width:30px;height:30px;border-radius:10px}
+.tile.xs .ic{width:17px;height:17px}
+
+/* 流水 */
+.day{margin-top:16px}
+.day-h{display:flex;justify-content:space-between;padding:0 6px 7px;font-size:12px;color:var(--ink3)}
+.day-h b{color:var(--ink2);font-weight:600}
+.day-list{background:var(--surf);border-radius:22px;box-shadow:var(--shadow);overflow:hidden}
+.tx{position:relative;overflow:hidden}
+.tx+.tx .tx-front::before{content:"";position:absolute;left:66px;right:16px;top:0;height:1px;background:var(--line)}
+.tx-front{position:relative;display:flex;align-items:center;gap:12px;padding:12px 16px 12px 14px;min-height:64px;touch-action:pan-y;user-select:none;-webkit-user-select:none;transition:transform .22s cubic-bezier(.3,.7,.3,1);cursor:pointer}
+.tx-front.drag{transition:none}
+.tx-m{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.tx-m b{font-size:14.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tx-m span{font-size:11.5px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tx-amt{font-size:16px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tx-amt.in{color:var(--inc)}
+.tx-amt.tr{color:var(--blue)}
+.tx-acts{position:absolute;top:0;right:0;bottom:0;width:148px;display:flex;clip-path:inset(0 0 0 148px);transition:clip-path .22s cubic-bezier(.3,.7,.3,1)}
+.tx-acts.drag{transition:none}
+.tx-acts button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11.5px;color:#fff;background:var(--blue)}
+.tx-acts button.del{background:var(--danger)}
+.empty{padding:34px 16px;text-align:center;color:var(--ink3);font-size:13px}
+
+/* 底栏 */
+.tabbar{position:absolute;left:10px;right:10px;bottom:14px;height:72px;z-index:20;border-radius:26px;display:flex;align-items:center;padding:0 6px;
+  background:var(--glass);backdrop-filter:blur(22px) saturate(1.4);-webkit-backdrop-filter:blur(22px) saturate(1.4);
+  box-shadow:0 10px 30px rgba(20,30,60,.14),0 0 0 1px var(--line);transition:transform .25s ease,opacity .2s}
+.tabbar.hide{transform:translateY(120px);opacity:0;pointer-events:none}
+.tab{flex:1;height:60px;border-radius:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--ink3);font-size:10.5px;font-weight:600;position:relative}
+.tab.on{color:var(--pur);--duo:.24}
+.tab .bd{position:absolute;top:7px;left:calc(50% + 6px);min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--danger);color:#fff;font-size:9.5px;display:grid;place-items:center;box-shadow:0 0 0 2px var(--surf)}
+.pill{flex:none;width:84px;height:54px;margin:0 4px;border-radius:19px;background:var(--grad);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:11px;font-weight:700;
+  box-shadow:0 8px 20px rgba(80,90,200,.36),inset 0 0 0 1px rgba(255,255,255,.3);user-select:none;-webkit-user-select:none;transition:transform .12s;touch-action:none}
+.pill:active{transform:scale(.95)}
+.pill .ic{stroke-width:2.4}
+
+/* 浮动层（各页底部操作） */
+.float{position:absolute;left:16px;right:16px;bottom:100px;z-index:19;display:none}
+.float.on{display:block}
+.float.low{bottom:22px}
+.fbar{display:flex;align-items:center;gap:6px;height:52px;padding:0 6px;border-radius:18px;background:var(--glass);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:0 8px 24px rgba(20,30,60,.12),0 0 0 1px var(--line)}
+.fbar .lbl{font-size:13.5px;font-weight:700;min-width:48px;text-align:center;font-variant-numeric:tabular-nums}
+.fbar .seg button{padding:0 10px;white-space:nowrap}
+.screen.hasf{padding-bottom:190px}
+.fbar .ib{width:38px;height:38px;border-radius:12px}
+.seg{display:flex;padding:3px;gap:2px;border-radius:13px;background:var(--surf2)}
+.seg button{height:34px;padding:0 12px;border-radius:10px;font-size:12.5px;color:var(--ink2);font-weight:600}
+.seg button.on{background:var(--surf);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.1)}
+.dark .seg button.on{background:var(--surf3)}
+.acts{display:flex;gap:8px}
+.acts button{flex:1;height:50px;border-radius:16px;display:flex;align-items:center;justify-content:center;gap:7px;font-size:13.5px;font-weight:700;background:var(--glass);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:0 8px 24px rgba(20,30,60,.12),0 0 0 1px var(--line)}
+.acts button.pri{background:var(--grad);color:#fff;box-shadow:0 10px 24px rgba(80,90,200,.3)}
+.cta{width:100%;height:54px;border-radius:18px;background:var(--grad);color:#fff;font-size:16px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;box-shadow:0 12px 26px rgba(80,90,200,.32);transition:transform .12s,opacity .2s}
+.cta:active{transform:scale(.985)}
+.cta.off{opacity:.4;pointer-events:none}
+.cta .ic{stroke-width:2.4}
+
+/* 统计 */
+.st-sum{padding:16px 18px}
+.st-sum .t{font-size:12.5px;color:var(--ink2)}
+.big{font-size:32px;font-weight:800;letter-spacing:-.4px;margin:4px 0 4px;font-variant-numeric:tabular-nums}
+.big .cur,.big small{font-size:17px;opacity:.6}
+.st-sum .r{display:flex;gap:14px;font-size:12px;color:var(--ink3)}
+.st-sum .r b{color:var(--ink2);font-variant-numeric:tabular-nums}
+.up{color:var(--danger)!important}.down{color:var(--inc)!important}
+.donut-wrap{display:flex;align-items:center;justify-content:center;position:relative;padding:16px 0 6px}
+.donut-wrap svg{width:200px;height:200px;transform:rotate(-90deg)}
+.donut-c{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}
+.donut-c span{font-size:12px;color:var(--ink3)}
+.donut-c b{font-size:21px;font-variant-numeric:tabular-nums;margin-top:2px}
+.donut-c em{font-style:normal;font-size:11.5px;color:var(--ink2);margin-top:2px}
+.rank{padding:4px 6px 8px}
+.rk{display:flex;align-items:center;gap:11px;padding:8px 10px;border-radius:14px;cursor:pointer;transition:background .15s}
+.rk:hover,.rk.on{background:var(--surf2)}
+.rk-m{flex:1;min-width:0}
+.rk-t{display:flex;justify-content:space-between;font-size:13.5px}
+.rk-t b{font-weight:600}
+.rk-t span{font-variant-numeric:tabular-nums;font-weight:700}
+.rk-bar{height:5px;border-radius:3px;background:var(--surf3);margin-top:6px;overflow:hidden}
+.rk-bar i{display:block;height:100%;border-radius:3px;background:var(--c)}
+.rk-p{font-size:11px;color:var(--ink3);width:38px;text-align:right;font-variant-numeric:tabular-nums}
+.bars{display:flex;align-items:flex-end;gap:3px;height:120px;padding:26px 14px 0;position:relative}
+.bar{flex:1;border-radius:4px 4px 2px 2px;background:color-mix(in srgb,var(--pur) 22%,transparent);cursor:pointer;position:relative;min-height:3px;transition:background .15s}
+.bar.today{background:var(--grad)}
+.bar.on{background:var(--pur)}
+.bar.fut{background:var(--surf3)}
+.bar .tip{position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);white-space:nowrap;font-size:10.5px;padding:3px 6px;border-radius:6px;background:var(--ink);color:var(--bg);font-variant-numeric:tabular-nums}
+.bars-x{display:flex;justify-content:space-between;padding:6px 14px 14px;font-size:10.5px;color:var(--ink3)}
+.card-h{display:flex;justify-content:space-between;align-items:center;padding:14px 16px 0;font-size:13.5px;font-weight:700}
+.card-h em{font-style:normal;font-size:11.5px;color:var(--ink3);font-weight:400}
+
+/* 资产 */
+.nw{padding:18px}
+.nw .t{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;color:var(--ink2)}
+.nw-split{display:flex;height:8px;border-radius:4px;overflow:hidden;margin:12px 0 8px;background:var(--surf3)}
+.nw-split i{display:block;height:100%}
+.nw-r{display:flex;justify-content:space-between;font-size:12px;color:var(--ink3)}
+.nw-r b{color:var(--ink);font-variant-numeric:tabular-nums;margin-left:4px}
+.grp-h{display:flex;justify-content:space-between;align-items:center;margin:18px 6px 8px;font-size:12.5px;color:var(--ink3)}
+.grp-h b{color:var(--ink2);font-size:13px}
+.grp-h span{font-variant-numeric:tabular-nums}
+.ac{display:flex;align-items:center;gap:12px;padding:13px 14px;cursor:pointer;position:relative}
+.ac+.ac::before{content:"";position:absolute;left:66px;right:16px;top:0;height:1px;background:var(--line)}
+.ac-m{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.ac-m b{font-size:14.5px;font-weight:600}
+.ac-m span{font-size:11.5px;color:var(--ink3)}
+.ac-v{font-size:15.5px;font-weight:700;font-variant-numeric:tabular-nums}
+.ac-v.neg{color:var(--danger)}
+
+/* 我的 */
+.me-hd{display:flex;align-items:center;gap:12px;padding:16px}
+.me-av{width:50px;height:50px;border-radius:17px;background:var(--grad);display:grid;place-items:center;color:#fff;font-weight:800;font-size:20px}
+.me-hd b{font-size:16px}
+.me-hd div span{display:block;font-size:12px;color:var(--ink3);margin-top:3px}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.mt{padding:14px;border-radius:20px;background:var(--surf);box-shadow:var(--shadow);text-align:left;display:flex;flex-direction:column;gap:10px;min-height:104px;transition:transform .12s}
+.mt:active{transform:scale(.98)}
+.mt b{font-size:14px;color:var(--ink)}
+.mt .sub{font-size:11.5px;color:var(--ink3);line-height:1.4}
+.mt .row{display:flex;justify-content:space-between;align-items:center}
+.sw{width:38px;height:22px;border-radius:11px;background:var(--surf3);position:relative;transition:background .2s;flex:none}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:8px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .2s}
+.sw.on{background:var(--teal)}
+.sw.on::after{transform:translateX(16px)}
+.lst{overflow:hidden}
+.li{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;text-align:left;position:relative}
+.li+.li::before{content:"";position:absolute;left:58px;right:14px;top:0;height:1px;background:var(--line)}
+.li:hover{background:var(--surf2)}
+.li .lic{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;color:var(--c,var(--pur));background:color-mix(in srgb,var(--c,var(--pur)) 12%,transparent);flex:none}
+.li .lic .ic{width:18px;height:18px}
+.li-m{flex:1;min-width:0}
+.li-m b{display:block;font-size:14px;font-weight:600}
+.li-m span{display:block;font-size:11.5px;color:var(--ink3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.li .val{font-size:12px;color:var(--ink3)}
+.li>.ic:last-child{color:var(--ink3)}
+
+/* 待确认页 */
+.tabs2{display:flex;gap:6px;margin:2px 0 12px;overflow-x:auto;scrollbar-width:none}
+.tabs2 button{flex:none;height:34px;padding:0 13px;border-radius:12px;font-size:12.5px;color:var(--ink2);background:var(--surf);box-shadow:var(--shadow)}
+.tabs2 button.on{background:var(--ink);color:var(--bg);font-weight:700}
+.pc{padding:14px 14px 12px;margin-bottom:10px;transition:opacity .25s,transform .25s}
+.pc.out{opacity:0;transform:translateX(40px)}
+.pc-top{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--ink3)}
+.tag{font-size:10px;padding:3px 6px;border-radius:6px;color:var(--teal);background:color-mix(in srgb,var(--teal) 12%,transparent);font-weight:600}
+.pc-main{display:flex;align-items:baseline;justify-content:space-between;margin:6px 0 10px}
+.pc-main b{font-size:16px}
+.pc-amt{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums}
+.chips{display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;height:36px;padding:0 12px 0 6px;border-radius:12px;display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink2);background:var(--surf2);border:1.5px solid transparent;transition:all .15s}
+.chip.on{color:var(--teal);background:color-mix(in srgb,var(--teal) 11%,transparent);border-color:color-mix(in srgb,var(--teal) 34%,transparent);font-weight:700}
+.chip.plain{padding:0 12px}
+.chip .tile.xs{width:24px;height:24px;border-radius:8px}
+.chip .tile.xs .ic{width:14px;height:14px}
+.pc-row{display:flex;align-items:center;gap:8px;margin-top:8px}
+.pc-btns{display:flex;gap:8px;margin-top:12px}
+.pc-btns button{height:44px;border-radius:14px;font-size:14px;font-weight:700}
+.pc-btns .gh{flex:0 0 88px;background:var(--surf2);color:var(--ink2)}
+.pc-btns .ok{flex:1;background:var(--grad);color:#fff;display:flex;align-items:center;justify-content:center;gap:6px}
+
+/* 底部表单 sheet */
+.scrim{position:absolute;inset:0;z-index:50;background:rgba(10,14,22,.42);opacity:0;pointer-events:none;transition:opacity .22s}
+.scrim.on{opacity:1;pointer-events:auto}
+.sheet{position:absolute;left:0;right:0;bottom:0;z-index:51;max-height:94%;overflow:hidden;border-radius:30px 30px 0 0;background:var(--surf);
+  box-shadow:0 -10px 40px rgba(0,0,0,.18);transform:translateY(105%);transition:transform .3s cubic-bezier(.3,.75,.3,1);padding:8px 14px 18px;display:flex;flex-direction:column}
+.sheet.on{transform:translateY(0)}
+.grab{width:40px;height:5px;border-radius:3px;background:var(--line2);margin:0 auto 8px;flex:none}
+.bk-top{display:flex;align-items:center;gap:8px}
+.bk-top .seg{flex:1}
+.bk-top .seg button{flex:1}
+.bk-amt{display:flex;flex-direction:column;align-items:flex-end;padding:8px 6px 6px;min-height:68px;justify-content:flex-end}
+.bk-amt .ex{font-size:13px;color:var(--ink3);font-variant-numeric:tabular-nums;min-height:17px}
+.bk-amt .v{font-size:36px;font-weight:800;letter-spacing:-.5px;font-variant-numeric:tabular-nums;line-height:1.1}
+.bk-amt .v.zero{color:var(--ink3)}
+.bk-amt .v .cur{font-size:20px;margin-right:2px;color:var(--ink2)}
+.bk-amt .v.out{color:var(--exp)}.bk-amt .v.in{color:var(--inc)}.bk-amt .v.tr{color:var(--blue)}
+.cats{display:grid;grid-template-columns:repeat(5,1fr);gap:4px 2px;max-height:142px;overflow-y:auto;scrollbar-width:none;padding:2px 0}
+.cats::-webkit-scrollbar{display:none}
+.cat{display:flex;flex-direction:column;align-items:center;gap:5px;padding:5px 0 6px;border-radius:15px;font-size:11.5px;color:var(--ink2)}
+.cat .tile{width:42px;height:42px;border-radius:14px;transition:transform .15s,box-shadow .15s}
+.cat.on{color:var(--ink);font-weight:700}
+.cat.on .tile{background:var(--c);color:#fff;box-shadow:0 6px 14px color-mix(in srgb,var(--c) 40%,transparent);transform:translateY(-1px)}
+.cat.on .tile .ic{--duo:.28}
+.trn{display:flex;flex-direction:column;gap:8px;padding:2px 0}
+.trn-row{display:flex;align-items:center;gap:8px}
+.trn-row>span{flex:none;width:22px;font-size:12px;color:var(--ink3)}
+.meta{display:flex;gap:6px;margin:10px 0 10px;align-items:center}
+.mchip{flex:none;height:38px;padding:0 10px 0 7px;border-radius:13px;display:flex;align-items:center;gap:6px;font-size:12.5px;background:var(--surf2);color:var(--ink);font-weight:600;max-width:150px}
+.mchip span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mchip .ic{color:var(--ink3)}
+.note{flex:1;min-width:0;height:38px;border-radius:13px;border:0;background:var(--surf2);padding:0 12px;font-size:13px;outline:none}
+.note:focus{box-shadow:0 0 0 2px color-mix(in srgb,var(--pur) 40%,transparent)}
+.pop{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px;margin:-4px 0 10px;border-radius:16px;background:var(--surf2)}
+.pop button{height:42px;border-radius:12px;display:flex;align-items:center;gap:7px;padding:0 8px;font-size:12.5px;background:var(--surf);text-align:left}
+.pop button.on{box-shadow:inset 0 0 0 1.5px var(--teal);color:var(--teal);font-weight:700}
+.pad{display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(4,54px);gap:7px}
+.k{border-radius:15px;background:var(--surf2);font-size:22px;font-weight:600;display:grid;place-items:center;font-variant-numeric:tabular-nums;transition:transform .08s,background .15s;user-select:none;-webkit-user-select:none}
+.k:active{transform:scale(.95);background:var(--surf3)}
+.k.op{color:var(--teal);background:color-mix(in srgb,var(--teal) 11%,transparent);font-size:24px}
+.k.bs{color:var(--ink2)}
+.k.done{grid-column:4;grid-row:3/5;background:var(--grad);color:#fff;font-size:16px;font-weight:800;display:flex;flex-direction:column;gap:3px;box-shadow:0 10px 22px rgba(80,90,200,.32)}
+.k.done span{font-size:10px;font-weight:500;opacity:.8}
+.k.done.off{background:var(--surf3);color:var(--ink3);box-shadow:none}
+
+/* 快记 */
+.q-title{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.q-title b{font-size:17px}
+.q-title .sp{flex:1}
+.q-in{width:100%;min-height:84px;resize:none;border:0;outline:none;border-radius:18px;background:var(--surf2);padding:14px;font-size:16px;line-height:1.5}
+.q-in:focus{box-shadow:0 0 0 2px color-mix(in srgb,var(--pur) 40%,transparent)}
+.q-ex{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 12px}
+.q-ex button{height:32px;padding:0 11px;border-radius:11px;font-size:12px;color:var(--ink2);background:var(--surf2)}
+.q-prev{border-radius:18px;padding:12px;border:1.5px dashed var(--line2);display:flex;align-items:center;gap:12px;margin-bottom:12px;min-height:70px}
+.q-prev.ok{border-style:solid;border-color:color-mix(in srgb,var(--teal) 40%,transparent);background:color-mix(in srgb,var(--teal) 6%,transparent)}
+.q-prev .tx-m b{font-size:15px}
+.q-tools{display:flex;gap:8px;margin-bottom:12px}
+.q-tools button{flex:1;height:46px;border-radius:15px;display:flex;align-items:center;justify-content:center;gap:7px;font-size:13px;font-weight:600;background:var(--surf2)}
+
+/* 悬浮窗场景 */
+.chat{position:absolute;inset:0;background:#EDEDED;display:flex;flex-direction:column;padding-top:44px}
+.dark .chat{background:#111}
+.chat-bar{height:48px;display:flex;align-items:center;justify-content:space-between;padding:0 18px;font-weight:600;border-bottom:1px solid rgba(0,0,0,.06)}
+.msgs{padding:16px;display:flex;flex-direction:column;gap:12px}
+.msg{max-width:72%;padding:10px 13px;border-radius:14px;background:#fff;font-size:14px;line-height:1.5}
+.dark .msg{background:#222}
+.msg.me{align-self:flex-end;background:#A9E98A}
+.dark .msg.me{background:#2E5E26}
+.ov-dim{position:absolute;inset:0;background:rgba(8,12,20,.40);z-index:5}
+.ovc{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:338px;z-index:6;border-radius:26px;padding:14px 14px 10px;
+  background:color-mix(in srgb,var(--surf) 90%,transparent);backdrop-filter:blur(26px) saturate(1.3);-webkit-backdrop-filter:blur(26px) saturate(1.3);
+  box-shadow:var(--shadow-lg),0 0 0 1px color-mix(in srgb,var(--pur) 22%,transparent)}
+.ovc.anim{animation:pop .28s cubic-bezier(.3,.75,.3,1)}
+@keyframes pop{from{opacity:0;transform:translate(-50%,-46%) scale(.97)}to{opacity:1;transform:translate(-50%,-50%) scale(1)}}
+.ovc-top{display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--ink3)}
+.ovc-top .sp{flex:1}
+.ovc-top .ib{width:36px;height:36px;border-radius:12px}
+.ovc .m{font-size:15px;font-weight:700;margin-top:2px}
+.ovc .m span{font-size:11.5px;font-weight:400;color:var(--ink3)}
+.ovc .a{font-size:36px;font-weight:800;letter-spacing:-.5px;margin:4px 0 10px;font-variant-numeric:tabular-nums}
+.ovc .a .cur{font-size:19px;color:var(--ink2);margin-right:2px}
+.f{display:flex;align-items:flex-start;gap:8px;margin-bottom:9px}
+.f>label{flex:none;width:26px;font-size:11.5px;color:var(--ink3);padding-top:11px}
+.f>div{flex:1;min-width:0}
+.agrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.agrid button{height:40px;border-radius:12px;font-size:12px;background:var(--surf2);border:1.5px solid transparent;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 6px}
+.agrid button.on{color:var(--teal);font-weight:700;background:color-mix(in srgb,var(--teal) 11%,transparent);border-color:color-mix(in srgb,var(--teal) 34%,transparent)}
+.morecats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:6px}
+.morecats button{height:38px;border-radius:12px;font-size:12px;background:var(--surf2);border:1.5px solid transparent}
+.morecats button.on{color:var(--teal);font-weight:700;border-color:color-mix(in srgb,var(--teal) 34%,transparent)}
+.hint{font-size:10.5px;color:var(--ink3);display:flex;align-items:center;gap:5px;margin:2px 0 10px}
+.foot{display:flex;justify-content:center;gap:4px;margin-top:6px}
+.foot button{height:40px;padding:0 14px;border-radius:12px;font-size:12.5px;color:var(--pur)}
+.done-c{text-align:center;padding:10px 6px 4px}
+.done-c .ok{width:50px;height:50px;border-radius:50%;margin:4px auto 10px;background:var(--grad);display:grid;place-items:center;color:#fff}
+.done-c .ok .ic{stroke-width:2.6}
+.done-c b{font-size:17px}
+.done-c p{margin:4px 0 10px;font-size:12px;color:var(--ink3)}
+.undo{position:relative;overflow:hidden;height:44px;border-radius:14px;background:var(--surf2);display:flex;align-items:center;gap:8px;padding:0 13px;color:var(--teal);font-weight:700;font-size:13px;width:100%}
+.undo i{position:absolute;left:0;bottom:0;height:3px;background:var(--grad-h);width:100%;transition:width .1s linear}
+.undo em{margin-left:auto;font-style:normal;font-weight:400;color:var(--ink3);font-size:11.5px}
+.bubble{position:absolute;right:14px;top:58%;width:56px;height:56px;border-radius:50%;background:var(--grad);color:#fff;display:grid;place-items:center;z-index:6;box-shadow:0 12px 28px rgba(60,80,160,.4)}
+.bubble .ic{stroke-width:2.4}
+
+/* 拇指热区 */
+.thumb{position:absolute;inset:0;z-index:60;pointer-events:none;opacity:0;transition:opacity .25s;
+  background:radial-gradient(135% 64% at 80% 100%,rgba(21,157,152,.42) 0 44%,rgba(230,168,60,.30) 44% 68%,rgba(224,72,77,.24) 68%)}
+.thumb.on{opacity:1}
+.thumb span{position:absolute;font-size:12px;font-weight:700;padding:4px 9px;border-radius:9px;background:rgba(0,0,0,.55);color:#fff}
+
+/* toast */
+.toast{position:absolute;left:16px;right:16px;bottom:100px;z-index:70;display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:16px;background:rgba(20,24,32,.92);color:#F2F4F7;font-size:13px;
+  transform:translateY(16px);opacity:0;pointer-events:none;transition:all .22s}
+.toast.on{transform:translateY(0);opacity:1;pointer-events:auto}
+.toast button{margin-left:auto;color:#7FE3D9;font-weight:700;font-size:13px;height:30px;padding:0 4px}
+.toast .ic{color:#7FE3D9}
+
+/* ================= 说明栏 ================= */
+.notes h2{margin:4px 0 6px;font-size:24px;letter-spacing:-.2px}
+.notes .lede{margin:0 0 20px;font-size:13.5px;line-height:1.75;color:var(--ink2);max-width:56ch}
+.notes h3{margin:24px 0 10px;font-size:12px;color:var(--ink3);font-weight:700;letter-spacing:.4px;display:flex;align-items:center;gap:8px}
+.notes h3::after{content:"";flex:1;height:1px;background:var(--line2)}
+.rules{list-style:none;margin:0;padding:0}
+.rules li{display:flex;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.rules li:last-child{border-bottom:0}
+.rules .n{width:24px;height:24px;border-radius:8px;background:var(--grad);color:#fff;font-size:11.5px;font-weight:700;display:grid;place-items:center;flex:none}
+.rules b{display:block;font-size:13.5px;margin-bottom:3px}
+.rules p{margin:0;font-size:12px;line-height:1.7;color:var(--ink2)}
+.kv{display:flex;flex-wrap:wrap;gap:8px}
+.kv span{font-size:11.5px;color:var(--ink2);background:var(--glass);border:1px solid var(--line);padding:7px 10px;border-radius:10px;display:flex;align-items:center;gap:6px}
+.kv span .ic{color:var(--pur)}
+.principles{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.pr{padding:13px 14px;border-radius:16px;background:var(--glass);border:1px solid var(--line)}
+.pr b{display:flex;align-items:center;gap:7px;font-size:13px;margin-bottom:4px}
+.pr b .ic{color:var(--teal)}
+.pr p{margin:0;font-size:11.5px;line-height:1.65;color:var(--ink2)}
+@media(max-width:600px){.principles{grid-template-columns:1fr}}
+
+/* ================= 图标 & 令牌区 ================= */
+.sec{max-width:1240px;margin:0 auto;padding:10px 20px 40px}
+.sec-title{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:20px 0 16px}
+.sec-title h2{margin:0;font-size:24px}
+.sec-title p{margin:4px 0 0;font-size:13px;color:var(--ink2)}
+.ctrl{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:12.5px;color:var(--ink2)}
+.ctrl .seg{background:var(--glass);border:1px solid var(--line)}
+.ctrl input[type=range]{accent-color:var(--pur);width:110px}
+.ctrl input[type=search]{height:36px;border-radius:12px;border:1px solid var(--line2);background:var(--glass);padding:0 12px;outline:none;width:160px}
+.panel{background:var(--glass);border:1px solid var(--line);border-radius:24px;padding:18px;backdrop-filter:blur(14px)}
+.launch{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;margin-bottom:20px}
+.lc{display:flex;flex-direction:column;align-items:center;gap:10px;padding:16px 10px;border-radius:20px;background:var(--surf);box-shadow:var(--shadow);font-size:12px;color:var(--ink2)}
+.lc svg{width:84px;height:84px;filter:drop-shadow(0 10px 18px rgba(60,80,160,.25))}
+.ig-grp{margin-top:16px}
+.ig-grp h4{margin:0 0 10px;font-size:13px;color:var(--ink2);display:flex;gap:8px;align-items:baseline}
+.ig-grp h4 em{font-style:normal;font-weight:400;font-size:11.5px;color:var(--ink3)}
+.ig{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px}
+.ig button{display:flex;flex-direction:column;align-items:center;gap:8px;padding:14px 4px 10px;border-radius:16px;background:var(--surf);box-shadow:var(--shadow);font-size:11.5px;color:var(--ink2);transition:transform .12s}
+.ig button:hover{transform:translateY(-2px);color:var(--ink)}
+.ig button code{font-size:10px;color:var(--ink3);font-family:ui-monospace,Menlo,monospace}
+.ig .tile{width:calc(var(--igs,26px) + 18px);height:calc(var(--igs,26px) + 18px);border-radius:calc(var(--igs,26px) * .5)}
+.ig .ic{width:var(--igs,26px);height:var(--igs,26px)}
+.ig .plainic{width:calc(var(--igs,26px) + 18px);height:calc(var(--igs,26px) + 18px);display:grid;place-items:center;color:var(--ink)}
+.spec{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin-top:20px}
+.spec .pr svg.grid{width:96px;height:96px;display:block;margin:4px auto 10px}
+.sw-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+.swatch{border-radius:16px;overflow:hidden;background:var(--surf);box-shadow:var(--shadow);font-size:11.5px}
+.swatch i{display:block;height:64px}
+.swatch div{padding:8px 10px;display:flex;flex-direction:column;gap:2px}
+.swatch b{font-size:12.5px}
+.swatch code{color:var(--ink3);font-size:10.5px;font-family:ui-monospace,Menlo,monospace}
+.ptoast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,20px);opacity:0;padding:10px 16px;border-radius:12px;background:rgba(20,24,32,.92);color:#fff;font-size:13px;transition:all .22s;z-index:99;pointer-events:none}
+.ptoast.on{opacity:1;transform:translate(-50%,0)}
+footer{max-width:1240px;margin:0 auto;padding:10px 20px 50px;font-size:12px;color:var(--ink3)}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<svg id="sprite" width="0" height="0" style="position:absolute" aria-hidden="true"></svg>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="mk">厘</div>
+    <div>
+      <h1>厘记 · 全应用重设计</h1>
+      <p>目标只有一个：顺手。青绿紫主题 · 拇指优先 · 默认即答案</p>
+    </div>
+  </div>
+  <nav class="nav" id="nav">
+    <button data-go="home">首页</button>
+    <button data-go="stats">统计</button>
+    <button data-go="assets">资产</button>
+    <button data-go="me">我的</button>
+    <span class="sep"></span>
+    <button data-go="bk">记一笔</button>
+    <button data-go="quick">一句话快记</button>
+    <button data-go="pending">待确认</button>
+    <button data-go="overlay">悬浮窗</button>
+    <span class="sep"></span>
+    <button class="tool" data-tool="thumb">拇指热区</button>
+    <button class="tool" data-tool="dark">深色</button>
+  </nav>
+</header>
+
+<main class="stage">
+  <div class="phone-col">
+    <div class="phone" id="phone">
+      <div class="sb"><span id="clock">9:41</span><span class="sb-r"><i></i><i class="b"></i><i></i></span></div>
+      <div class="screen" id="screen"></div>
+      <div class="float" id="float"></div>
+      <nav class="tabbar" id="tabbar"></nav>
+      <div class="scrim" id="scrim" data-act="sheet-close"></div>
+      <div class="sheet" id="sheet"></div>
+      <div class="thumb" id="thumb">
+        <span style="right:26px;bottom:150px">轻松 · 放高频操作</span>
+        <span style="left:30px;top:360px">伸展 · 放次要信息</span>
+        <span style="left:30px;top:90px">吃力 · 只放只读内容</span>
+      </div>
+      <div class="toast" id="toast"><svg class="ic sm"><use href="#i-check"/></svg><span id="toastMsg"></span><button id="toastUndo">撤销</button></div>
+    </div>
+    <p class="caption" id="caption">全部可点：左滑流水、长按常用模板、长按「记一笔」、键盘支持 12+8 连算。</p>
+  </div>
+  <aside class="notes" id="notes"></aside>
+</main>
+
+<section class="sec" id="iconSec">
+  <div class="sec-title">
+    <div>
+      <h2>图标系统</h2>
+      <p>全部自绘 SVG：24 网格 · 圆角端点 · 双色填充。点任一图标复制 key。</p>
+    </div>
+    <div class="ctrl">
+      <span class="seg" id="duoSeg"><button class="on" data-duo=".16">双色</button><button data-duo="0">线性</button></span>
+      线宽 <input type="range" id="swR" min="1.4" max="2.4" step=".1" value="1.8">
+      尺寸 <input type="range" id="szR" min="20" max="40" step="2" value="26">
+      <input type="search" id="igQ" placeholder="搜索图标…">
+    </div>
+  </div>
+  <div class="panel">
+    <h4 style="margin:0 0 12px;font-size:13px;color:var(--ink2)">App 图标</h4>
+    <div class="launch">
+      <div class="lc">
+        <svg viewBox="0 0 108 108"><defs><linearGradient id="la" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#159D98"/><stop offset=".52" stop-color="#3A84B5"/><stop offset="1" stop-color="#6D55D9"/></linearGradient></defs>
+          <rect width="108" height="108" rx="30" fill="url(#la)"/>
+          <circle cx="86" cy="18" r="34" fill="#fff" opacity=".10"/>
+          <path d="M30 32h48M30 32v26c0 14-4 22-10 28" stroke="#fff" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+          <rect x="42" y="42" width="28" height="22" rx="6" stroke="#fff" stroke-width="6" fill="none"/>
+          <path d="M56 42v38M40 80h34" stroke="#fff" stroke-width="7" fill="none" stroke-linecap="round"/>
+        </svg>标准 · 渐变</div>
+      <div class="lc">
+        <svg viewBox="0 0 108 108"><defs><linearGradient id="lb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3CC7BC"/><stop offset="1" stop-color="#9A86FF"/></linearGradient></defs>
+          <rect width="108" height="108" rx="30" fill="#12161C"/>
+          <path d="M30 32h48M30 32v26c0 14-4 22-10 28" stroke="url(#lb)" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+          <rect x="42" y="42" width="28" height="22" rx="6" stroke="url(#lb)" stroke-width="6" fill="none"/>
+          <path d="M56 42v38M40 80h34" stroke="url(#lb)" stroke-width="7" fill="none" stroke-linecap="round"/>
+        </svg>深色</div>
+      <div class="lc">
+        <svg viewBox="0 0 108 108">
+          <rect width="108" height="108" rx="30" fill="#F2F5F6"/>
+          <path d="M30 32h48M30 32v26c0 14-4 22-10 28" stroke="#171B22" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+          <rect x="42" y="42" width="28" height="22" rx="6" stroke="#171B22" stroke-width="6" fill="none"/>
+          <path d="M56 42v38M40 80h34" stroke="#171B22" stroke-width="7" fill="none" stroke-linecap="round"/>
+        </svg>单色 · 主题图标</div>
+      <div class="lc">
+        <svg viewBox="0 0 108 108"><defs><linearGradient id="lc2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#159D98"/><stop offset="1" stop-color="#6D55D9"/></linearGradient></defs>
+          <rect width="108" height="108" rx="30" fill="url(#lc2)"/>
+          <circle cx="54" cy="54" r="26" fill="none" stroke="#fff" stroke-width="7"/>
+          <path d="M54 40v28M44 50l10 10 10-10" stroke="#fff" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>快记磁贴 / 小组件</div>
+    </div>
+    <div id="iconGroups"></div>
+    <div class="spec">
+      <div class="pr">
+        <svg class="grid" viewBox="0 0 24 24">
+          <rect x="0" y="0" width="24" height="24" fill="none" stroke="var(--line2)" stroke-width=".15"/>
+          <rect x="2" y="2" width="20" height="20" fill="none" stroke="var(--teal)" stroke-width=".15" stroke-dasharray=".5 .5"/>
+          <circle cx="12" cy="12" r="10" fill="none" stroke="var(--pur)" stroke-width=".12" stroke-dasharray=".4 .4"/>
+          <g class="ic" style="width:auto;height:auto;color:var(--ink)"><use href="#i-wallet"/></g>
+        </svg>
+        <b>24 网格 · 2 安全边距</b><p>主体落在 20×20 内；圆形参考 r=10，方形主体 17×17，视觉重量一致。</p></div>
+      <div class="pr"><b>线宽 1.8 · 圆角端点</b><p>与正文字重相近，小尺寸不糊；全部 round cap / join，跟卡片大圆角同一语气。</p></div>
+      <div class="pr"><b>双色填充 16%</b><p>主形状填当前色 16% 透明度，选中时提到 24%~28%，无需第二套「实心」图标。</p></div>
+      <div class="pr"><b>分类磁贴</b><p>分类色全部取自青→蓝→紫色谱，底色为同色 13%；选中时整块实色、图标反白。</p></div>
+    </div>
+  </div>
+
+  <div class="sec-title"><div><h2>色彩令牌</h2><p>品牌只出现在操作、选中和强调；列表与正文保持中性，数字更好读。</p></div></div>
+  <div class="panel"><div class="sw-row" id="swatches"></div></div>
+</section>
+<footer>厘记 Centli · 设计稿 · 单文件自包含（图标 / 交互 / 数据均内嵌）</footer>
+<div class="ptoast" id="ptoast"></div>
+
+<script>
+/* ======================= 图标（内嵌 SVG sprite） ======================= */
+/* F = 双色填充部件；N = 仅填充不描边；S = 实心部件 */
+const ICONS = {
+  /* 导航 */
+  home:'<path F d="M4 10.6 12 4l8 6.6V19a1.5 1.5 0 0 1-1.5 1.5H15v-5H9v5H5.5A1.5 1.5 0 0 1 4 19z"/>',
+  stats:'<rect x="4" y="12" width="4" height="8" rx="1.3"/><rect F x="10" y="4" width="4" height="16" rx="1.3"/><rect x="16" y="8" width="4" height="12" rx="1.3"/>',
+  wallet:'<path d="M5.5 7.5V7A2.5 2.5 0 0 1 8 4.5h8A1.5 1.5 0 0 1 17.5 6v1.5"/><rect F x="3.5" y="7.5" width="17" height="12" rx="3"/><path d="M20.5 11.5h-3a2 2 0 0 0 0 4h3"/>',
+  me:'<circle F cx="12" cy="8.5" r="3.8"/><path d="M4.8 20c1-3.7 3.8-5.6 7.2-5.6s6.2 1.9 7.2 5.6"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
+  /* 功能 */
+  search:'<circle F cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/>',
+  scan:'<path d="M4 8V6.5A2.5 2.5 0 0 1 6.5 4H8M16 4h1.5A2.5 2.5 0 0 1 20 6.5V8M20 16v1.5a2.5 2.5 0 0 1-2.5 2.5H16M8 20H6.5A2.5 2.5 0 0 1 4 17.5V16"/><path d="M7.5 12h9"/>',
+  inbox:'<path F d="M4 13.5 6.2 6.1A2.2 2.2 0 0 1 8.3 4.5h7.4a2.2 2.2 0 0 1 2.1 1.6l2.2 7.4V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M4 13.5h4.5l1.5 2.5h4l1.5-2.5H20"/>',
+  bell:'<path F d="M6 16.5V11a6 6 0 1 1 12 0v5.5l1.5 1.5h-15z"/><path d="M10 21h4"/>',
+  lock:'<rect F x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5M12 14.5v2"/>',
+  bolt:'<path F d="M13 3 5.5 13.5H12L11 21l7.5-10.5H12z"/>',
+  book:'<path F d="M5 5.5A2.5 2.5 0 0 1 7.5 3H19v15H7.5A2.5 2.5 0 0 0 5 20.5z"/><path d="M5 20.5A2.5 2.5 0 0 1 7.5 18H19v3H7.5A2.5 2.5 0 0 1 5 20.5zM9 7.5h6"/>',
+  grid:'<rect F x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="3.5"/>',
+  pie:'<path d="M11 4.1A8 8 0 1 0 19.9 13H11z"/><path F d="M14 3.6A7.5 7.5 0 0 1 20.4 10H14z"/>',
+  repeat:'<path d="M4.5 11V9.5A3.5 3.5 0 0 1 8 6h11.5M16.5 3l3 3-3 3M19.5 13v1.5A3.5 3.5 0 0 1 16 18H4.5M7.5 21l-3-3 3-3"/>',
+  spark:'<path F d="M11 4 12.8 9.2a1.5 1.5 0 0 0 1 1L19 12l-5.2 1.8a1.5 1.5 0 0 0-1 1L11 20l-1.8-5.2a1.5 1.5 0 0 0-1-1L3 12l5.2-1.8a1.5 1.5 0 0 0 1-1z"/><path d="M19 3v4M17 5h4"/>',
+  widget:'<rect F x="3.5" y="3.5" width="7.5" height="7.5" rx="2"/><rect x="13" y="3.5" width="7.5" height="7.5" rx="2"/><rect x="3.5" y="13" width="17" height="7.5" rx="2"/>',
+  fx:'<circle F cx="9" cy="9" r="5.5"/><circle cx="15" cy="15" r="5.5"/><path d="M14 13.5h2.5M14 16h2.5M15.2 13.5v4"/>',
+  cloud:'<path F d="M7 18.5a4.5 4.5 0 0 1-.6-9A6 6 0 0 1 18 8.6a4.5 4.5 0 0 1-.5 9.9z"/><path d="M12 16v-5M9.8 13 12 10.8 14.2 13"/>',
+  export:'<path F d="M5 12.5V18a2.5 2.5 0 0 0 2.5 2.5h9A2.5 2.5 0 0 0 19 18v-5.5"/><path d="M12 3.5v11M8 7.5l4-4 4 4"/>',
+  import:'<path F d="M5 12.5V18a2.5 2.5 0 0 0 2.5 2.5h9A2.5 2.5 0 0 0 19 18v-5.5"/><path d="M12 3.5v11M8 10.5l4 4 4-4"/>',
+  trash:'<path d="M4.5 7h15M9.5 7V5a1.5 1.5 0 0 1 1.5-1.5h2A1.5 1.5 0 0 1 14.5 5v2"/><path F d="M6.5 7l.9 12a1.8 1.8 0 0 0 1.8 1.5h5.6a1.8 1.8 0 0 0 1.8-1.5l.9-12"/><path d="M10 11v5.5M14 11v5.5"/>',
+  history:'<path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.5"/><path d="M4 4v4.5h4.5M12 8v4.2l3 1.8"/>',
+  info:'<circle F cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/>',
+  eye:'<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle F cx="12" cy="12" r="3"/>',
+  eyeoff:'<path d="M3.5 3.5l17 17"/><path d="M10.6 5.6c.5-.1.9-.1 1.4-.1 6 0 9.5 6.5 9.5 6.5a16 16 0 0 1-2.7 3.4M6.2 6.9C3.9 8.5 2.5 12 2.5 12S6 18.5 12 18.5c1.7 0 3.2-.5 4.5-1.2"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
+  cal:'<rect F x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+  'chev-r':'<path d="m9.5 6 6 6-6 6"/>',
+  'chev-l':'<path d="m14.5 6-6 6 6 6"/>',
+  'chev-d':'<path d="m6 9.5 6 6 6-6"/>',
+  close:'<path d="M6 6l12 12M18 6 6 18"/>',
+  check:'<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  clip:'<rect F x="5" y="4.5" width="14" height="16" rx="2.5"/><path d="M9 4.5V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v.5M9 10h6M9 14h4"/>',
+  camera:'<path F d="M4 8.5a2 2 0 0 1 2-2h2l1.5-2h5l1.5 2h2a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/>',
+  split:'<path d="M12 20.5v-7L6 7.5M12 13.5l6-6M6 4v3.5h3.5M18 4v3.5h-3.5"/>',
+  palette:'<path F d="M12 3.5a8.5 8.5 0 0 0 0 17c1.3 0 2-.9 2-1.9 0-1.4-1.2-1.8-1.2-3 0-1 .8-1.6 1.8-1.6H17a3.5 3.5 0 0 0 3.5-3.5c0-3.9-3.8-7-8.5-7z"/><circle cx="8" cy="11" r="1"/><circle cx="11" cy="7.5" r="1"/><circle cx="15.5" cy="8" r="1"/>',
+  shield:'<path F d="M12 3.5 19 6v5.5c0 4.4-3 7.6-7 9-4-1.4-7-4.6-7-9V6z"/><path d="m9 12 2.2 2.2L15.5 10"/>',
+  bksp:'<path F d="M9 5.5h10a1.5 1.5 0 0 1 1.5 1.5v10a1.5 1.5 0 0 1-1.5 1.5H9L3.5 12z"/><path d="m12 9.5 5 5M17 9.5l-5 5"/>',
+  edit:'<path F d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
+  receipt:'<path F d="M5 3.5h14v17l-3.5-2-3.5 2-3.5-2-3.5 2z"/><path d="M8.5 8.5h7M8.5 12h5"/>',
+  swap:'<path d="M4 8.5h14M14.5 5l3.5 3.5-3.5 3.5M20 15.5H6M9.5 12 6 15.5 9.5 19"/>',
+  undo:'<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+  moon:'<path F d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
+  sun:'<circle F cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>',
+  'arr-out':'<path d="M7 17 17 7M9 7h8v8"/>',
+  'arr-in':'<path d="M17 7 7 17M15 17H7V9"/>',
+  tag:'<path F d="M3.5 12.2V5a1.5 1.5 0 0 1 1.5-1.5h7.2a1.5 1.5 0 0 1 1 .4l7.4 7.4a1.5 1.5 0 0 1 0 2.1l-7.2 7.2a1.5 1.5 0 0 1-2.1 0l-7.4-7.4a1.5 1.5 0 0 1-.4-1z"/><circle cx="8" cy="8" r="1.3"/>',
+  filter:'<path F d="M4 5h16l-6 7.5V19l-4 1.5v-8z"/>',
+  /* 分类 · 支出 */
+  food:'<path F d="M3.5 11.5h17a8.5 8.5 0 0 1-17 0z"/><path d="M8 20.5h8M14 3.5 10 9M18.5 4l-5.5 5"/>',
+  coffee:'<path F d="M4.5 8.5h11V14a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z"/><path d="M15.5 10H17a2.5 2.5 0 0 1 0 5h-1.5M8 3.5v2M11.5 3.5v2"/>',
+  bus:'<rect F x="5" y="3.5" width="14" height="14" rx="3"/><path d="M5 11h14M8.5 20.5v-3M15.5 20.5v-3M9 6.5h6"/><circle S cx="8.5" cy="14.3" r="1"/><circle S cx="15.5" cy="14.3" r="1"/>',
+  bag:'<path F d="M5 8h14l-1.3 11a1.8 1.8 0 0 1-1.8 1.5H8.1A1.8 1.8 0 0 1 6.3 19z"/><path d="M8.5 10.5V7a3.5 3.5 0 0 1 7 0v3.5"/>',
+  bottle:'<path F d="M9 3.5h6v3l1.5 2.5V19a1.5 1.5 0 0 1-1.5 1.5H9A1.5 1.5 0 0 1 7.5 19V9L9 6.5z"/><path d="M7.5 12.5h9M9 6.5h6"/>',
+  house:'<path F d="M4 11 12 4.5 20 11v8a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19z"/><circle cx="12" cy="13" r="2"/><path d="M12 15v2.5"/>',
+  game:'<path F d="M7 7.5h10a4 4 0 0 1 4 4v3.2a2.8 2.8 0 0 1-5 1.7l-.8-1H8.8l-.8 1a2.8 2.8 0 0 1-5-1.7v-3.2a4 4 0 0 1 4-4z"/><path d="M7.5 10.5v3M6 12h3"/><circle S cx="15.5" cy="11" r="1"/><circle S cx="17.5" cy="13.3" r="1"/>',
+  med:'<rect F x="3.5" y="3.5" width="17" height="17" rx="5"/><path d="M12 8v8M8 12h8"/>',
+  edu:'<path F d="M2.5 9.5 12 5l9.5 4.5L12 14z"/><path d="M6.5 11.5v4.5c1.5 1.5 3.4 2.2 5.5 2.2s4-.7 5.5-2.2v-4.5M21.5 9.5v5"/>',
+  phone:'<rect F x="6.5" y="2.5" width="11" height="19" rx="3"/><path d="M10.5 18.5h3"/>',
+  plane:'<path F d="M21 4 3 11l7 2.5L12.5 21z"/><path d="m10 13.5 4.5-4.5"/>',
+  gift:'<rect F x="4" y="9" width="16" height="11.5" rx="2"/><path d="M3 9h18M12 9v11.5M12 9c-1.5-4-5-4.5-5-2s3 2 5 2c2 0 5 .5 5-2s-3.5-2-5 2"/>',
+  sport:'<path d="M6.5 7.5v9M17.5 7.5v9M3.5 10v4M20.5 10v4M6.5 12h11"/><rect F x="5" y="7.5" width="3" height="9" rx="1"/><rect F x="16" y="7.5" width="3" height="9" rx="1"/>',
+  dots:'<rect F x="3.5" y="3.5" width="17" height="17" rx="5"/><circle S cx="8" cy="12" r="1.2"/><circle S cx="12" cy="12" r="1.2"/><circle S cx="16" cy="12" r="1.2"/>',
+  /* 分类 · 收入 */
+  salary:'<rect F x="2.5" y="6" width="19" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.8"/><path d="M6 9.5v.01M18 14.5v.01"/>',
+  redpkt:'<rect F x="5" y="3" width="14" height="18" rx="2.5"/><path d="M5 8.5c2 2 4.5 3 7 3s5-1 7-3"/><circle S cx="12" cy="11.5" r="1.8"/>',
+  invest:'<path N d="M3.5 20.5V17L9 11.5l3.5 3.5 8-8v13.5z"/><path d="M3.5 17 9 11.5l3.5 3.5 8-8"/><path d="M15 7h5.5v5.5"/>',
+  brief:'<rect F x="3.5" y="7.5" width="17" height="12" rx="2.5"/><path d="M9 7.5V6a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 6v1.5M3.5 12.5h17"/>',
+  refund:'<circle F cx="12" cy="12" r="8.5"/><path d="M9 8l3 3.5L15 8M9 12.5h6M9 15h6M12 11.5V17"/>',
+  /* 账户 */
+  chat:'<path F d="M9.5 4C5.6 4 2.5 6.6 2.5 9.8c0 1.8 1 3.4 2.6 4.5L4.5 17l3-1.5c.6.2 1.3.3 2 .3"/><path d="M15.5 9.5c3.3 0 6 2.2 6 5 0 1.5-.8 2.8-2.1 3.7l.5 2.3-2.6-1.3c-.6.2-1.2.3-1.8.3-3.3 0-6-2.2-6-5s2.7-5 6-5z"/>',
+  zhi:'<rect F x="3.5" y="3.5" width="17" height="17" rx="5"/><text S x="12" y="16.2" text-anchor="middle" font-size="10" font-weight="700" font-family="sans-serif">支</text>',
+  card:'<rect F x="2.5" y="5.5" width="19" height="13" rx="2.5"/><path d="M2.5 10h19M6 14.5h4"/>',
+  credit:'<rect F x="2.5" y="5.5" width="19" height="13" rx="2.5"/><path d="M2.5 10h19"/><rect x="14.5" y="13" width="4" height="2.6" rx=".7"/>',
+  coins:'<ellipse F cx="12" cy="7" rx="7" ry="3"/><path d="M5 7v5c0 1.7 3.1 3 7 3s7-1.3 7-3V7M5 12v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/>',
+  jar:'<path d="M7 6.5h10M8 6.5V5a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v1.5"/><path F d="M6.5 6.5h11l.5 2v10a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-10z"/><path d="M10 13.5h4"/>',
+  bank:'<path F d="M3.5 9 12 4l8.5 5z"/><path d="M3.5 9h17M5.5 9v8.5M10 9v8.5M14 9v8.5M18.5 9v8.5M3.5 20.5h17"/>'
+};
+(function buildSprite(){
+  const F='style="fill:currentColor;fill-opacity:var(--duo,.16)"';
+  const S='style="fill:currentColor;stroke:none"';
+  document.getElementById('sprite').innerHTML = Object.entries(ICONS).map(([k,v])=>{
+    const body=v.replace(/<(\w+) N /g,'<$1 style="fill:currentColor;fill-opacity:var(--duo,.16);stroke:none" ')
+               .replace(/<(\w+) F /g,'<$1 '+F+' ').replace(/<(\w+) S /g,'<$1 '+S+' ');
+    return '<symbol id="i-'+k+'" viewBox="0 0 24 24">'+body+'</symbol>';
+  }).join('');
+})();
+const ic=(n,c='')=>`<svg class="ic ${c}"><use href="#i-${n}"/></svg>`;
+
+/* ======================= 数据 ======================= */
+const CATS={
+  food:{n:'餐饮',i:'food',c:'#159D98',t:'out'},
+  coffee:{n:'咖啡',i:'coffee',c:'#8A4FCB',t:'out'},
+  transport:{n:'交通',i:'bus',c:'#3A84B5',t:'out'},
+  shop:{n:'购物',i:'bag',c:'#6D55D9',t:'out'},
+  daily:{n:'日用',i:'bottle',c:'#1C93B5',t:'out'},
+  house:{n:'居住',i:'house',c:'#5468D4',t:'out'},
+  game:{n:'娱乐',i:'game',c:'#8A4FCB',t:'out'},
+  med:{n:'医疗',i:'med',c:'#2B9E7A',t:'out'},
+  edu:{n:'教育',i:'edu',c:'#3A84B5',t:'out'},
+  phone:{n:'通讯',i:'phone',c:'#1C93B5',t:'out'},
+  travel:{n:'出行',i:'plane',c:'#5468D4',t:'out'},
+  gift:{n:'人情',i:'gift',c:'#A0509E',t:'out'},
+  sport:{n:'运动',i:'sport',c:'#2B9E7A',t:'out'},
+  other:{n:'其他',i:'dots',c:'#7A8494',t:'out'},
+  salary:{n:'工资',i:'salary',c:'#159D98',t:'in'},
+  redpkt:{n:'红包',i:'redpkt',c:'#D9584E',t:'in'},
+  invest:{n:'理财',i:'invest',c:'#6D55D9',t:'in'},
+  brief:{n:'兼职',i:'brief',c:'#3A84B5',t:'in'},
+  refund:{n:'退款',i:'refund',c:'#1C93B5',t:'in'},
+  iother:{n:'其他',i:'dots',c:'#7A8494',t:'in'},
+  transfer:{n:'转账',i:'swap',c:'#3A84B5',t:'tr'}
+};
+const ACCS={
+  wx:{n:'微信零钱',i:'chat',c:'#159D98',bal:1286.5,g:'daily'},
+  ali:{n:'支付宝',i:'zhi',c:'#3A84B5',bal:3420,g:'daily'},
+  cash:{n:'现金',i:'coins',c:'#2B9E7A',bal:320,g:'daily'},
+  cmb:{n:'招商储蓄卡',i:'card',c:'#5468D4',bal:28600,g:'bank',sub:'尾号 6688'},
+  cc:{n:'招行信用卡',i:'credit',c:'#8A4FCB',bal:-2318.4,g:'credit',sub:'12日还款 · 额度 3 万'},
+  fund:{n:'余额理财',i:'jar',c:'#6D55D9',bal:15000,g:'inv',sub:'昨日收益 +1.28'}
+};
+const GROUPS=[['daily','日常钱包'],['bank','银行卡'],['credit','信用卡'],['inv','理财']];
+const BASE_OUT={food:1186,coffee:198,transport:286,shop:742,daily:263,house:0,game:128,med:86,edu:0,phone:58,travel:0,gift:200,sport:0,other:45};
+const BASE_IN={salary:0,redpkt:188,invest:356.4,brief:600,refund:0,iother:0};
+const DAYS=['今天 · 11月23日 周一','昨天 · 11月22日 周日','11月21日 周六','11月20日 周五'];
+let uid=100;
+const T=(type,cat,amt,note,acc,day,time,to)=>({id:++uid,type,cat,amt,note,acc,day,time,to});
+const S={
+  tab:'home',prev:'home',dark:false,thumb:false,hide:false,
+  ledgers:['日常账本','旅行账本','家庭账本'],li:0,
+  auto:true,
+  txns:[
+    T('out','food',32,'午餐 · 黄焖鸡','wx',0,'12:18'),
+    T('out','coffee',18,'瑞幸','wx',0,'09:05'),
+    T('out','transport',4,'地铁','ali',0,'08:42'),
+    T('out','shop',129,'优衣库','cc',1,'20:31'),
+    T('out','food',56,'晚饭','ali',1,'19:02'),
+    T('in','refund',46,'运费退款','ali',1,'15:40'),
+    T('tr','transfer',500,'还信用卡','cmb',1,'10:12','cc'),
+    T('in','salary',12800,'11月工资','cmb',2,'10:00'),
+    T('out','house',2200,'房租','cmb',2,'09:30'),
+    T('out','daily',38.5,'超市','wx',2,'21:12')
+  ],
+  pending:[
+    {id:1,src:'微信支付',m:'瑞幸咖啡',amt:18,cat:'coffee',alt:['food','other'],acc:'wx',time:'18:32'},
+    {id:2,src:'支付宝',m:'滴滴出行',amt:23.5,cat:'transport',alt:['travel','other'],acc:'ali',time:'17:05'},
+    {id:3,src:'招商银行',m:'盒马鲜生',amt:86.2,cat:'daily',alt:['food','shop'],acc:'cmb',time:'12:47'}
+  ],
+  ptab:'p',
+  recent:['food','transport','coffee','shop','daily'],
+  sk:'out',sr:'m',month:11,sf:null,sb:null,
+  sheet:null,
+  bk:null,
+  q:'',
+  ov:{state:'card',cat:'coffee',acc:'wx',more:false,mask:false,timer:null,left:3}
+};
+const TPL=[
+  {cat:'food',amt:15,note:'早餐',acc:'wx'},
+  {cat:'transport',amt:4,note:'地铁',acc:'ali'},
+  {cat:'coffee',amt:18,note:'咖啡',acc:'wx'},
+  {cat:'food',amt:28,note:'午餐',acc:'wx'}
+];
+
+/* ======================= 工具 ======================= */
+const fmt=n=>Math.abs(n).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
+const money=n=>S.hide?'¥••••':'¥'+fmt(n);
+function bigMoney(n){
+  if(S.hide) return '<span class="cur">¥</span>••••';
+  const [i,d]=fmt(n).split('.');
+  return `<span class="cur">¥</span>${i}<small>.${d}</small>`;
+}
+const cat=k=>CATS[k]||CATS.other;
+const acc=k=>ACCS[k]||ACCS.wx;
+const tile=(k,cls='')=>{const c=cat(k);return `<span class="tile ${cls}" style="--c:${c.c}">${ic(c.i)}</span>`};
+const atile=(k,cls='')=>{const a=acc(k);return `<span class="tile ${cls}" style="--c:${a.c}">${ic(a.i)}</span>`};
+const now=()=>{const d=new Date();return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
+function sumTx(type,day){return S.txns.filter(t=>t.type===type&&(day==null||t.day===day)).reduce((a,t)=>a+t.amt,0)}
+function monthOut(){return Object.values(BASE_OUT).reduce((a,b)=>a+b,0)+sumTx('out')}
+function monthIn(){return Object.values(BASE_IN).reduce((a,b)=>a+b,0)+sumTx('in')}
+
+/* ======================= 首页 ======================= */
+function rHome(){
+  const out=monthOut(),inc=monthIn(),bud=6000,used=Math.min(100,out/bud*100),left=Math.max(0,bud-out),perDay=left/8;
+  const pn=S.pending.length;
+  const pend=pn?`
+    <div class="pend" data-act="go" data-to="pending">
+      <span class="pend-ic">${ic('inbox')}<i>${pn}</i></span>
+      <span class="pend-m"><b>${pn} 笔待确认</b><span>${S.pending.map(p=>p.m+' ¥'+p.amt).join(' · ')}</span></span>
+      <span class="pend-go" data-act="confirm-all">全部入账</span>
+    </div>`:'';
+  const days=[...new Set(S.txns.map(t=>t.day))].sort((a,b)=>a-b);
+  const list=days.map(d=>{
+    const items=S.txns.filter(t=>t.day===d);
+    const o=items.filter(t=>t.type==='out').reduce((a,t)=>a+t.amt,0);
+    const i=items.filter(t=>t.type==='in').reduce((a,t)=>a+t.amt,0);
+    return `<div class="day"><div class="day-h"><b>${DAYS[d]}</b><span>支 ${money(o)}${i?' · 收 '+money(i):''}</span></div>
+      <div class="day-list">${items.map(rTx).join('')}</div></div>`;
+  }).join('')||`<div class="empty">还没有流水，点下方「记一笔」开始</div>`;
+  return `
+  <div class="hd">
+    <button class="ledger" data-act="ledger">${ic('book','sm')}<b>${S.ledgers[S.li]}</b>${ic('chev-d','xs')}</button>
+    <span class="sp"></span>
+    <button class="ib" data-act="toast" data-msg="搜索：支持金额 / 备注 / 商户">${ic('search')}</button>
+    <button class="ib" data-act="toast" data-msg="截图识别：选一张账单截图">${ic('scan')}</button>
+  </div>
+  <section class="hero">
+    <div class="hero-top"><span>11月支出</span><button class="eye" data-act="hide">${ic(S.hide?'eyeoff':'eye','sm')}</button></div>
+    <div class="hero-amt">${bigMoney(out)}</div>
+    <div class="hero-row"><span>收入<b>${money(inc)}</b></span><span>结余<b>${money(inc-out)}</b></span></div>
+    <div class="bud"><div class="bud-bar"><i style="width:${used.toFixed(1)}%"></i></div>
+      <div class="bud-txt"><span>预算 ${money(bud)} · 已用 ${used.toFixed(0)}%</span><span>日均可花 <b>${money(perDay)}</b></span></div></div>
+  </section>
+  ${pend}
+  <div class="sec-h"><span>常用 · 点一下就记</span><em>长按改金额</em></div>
+  <div class="tpls">
+    ${TPL.map((t,i)=>`<button class="tpl" data-act="tpl" data-i="${i}" data-lp="tpl">${tile(t.cat,'xs')}<b>${t.note}</b><span>¥${t.amt}</span></button>`).join('')}
+    <button class="tpl add" data-act="toast" data-msg="从任意流水长按「存为常用」">${ic('plus','sm')}</button>
+  </div>
+  ${list}`;
+}
+function rTx(t){
+  const c=cat(t.cat),a=acc(t.acc);
+  const sign=t.type==='out'?'−':t.type==='in'?'+':'';
+  const sub=t.type==='tr'?`${a.n} → ${acc(t.to).n} · ${t.time}`:`${c.n} · ${a.n} · ${t.time}`;
+  return `<div class="tx" data-id="${t.id}">
+    <div class="tx-acts"><button data-act="tx-edit" data-id="${t.id}">${ic('edit','sm')}编辑</button><button class="del" data-act="tx-del" data-id="${t.id}">${ic('trash','sm')}删除</button></div>
+    <div class="tx-front" data-act="tx-edit" data-id="${t.id}">
+      ${tile(t.cat,'s')}
+      <div class="tx-m"><b>${t.note||c.n}</b><span>${sub}</span></div>
+      <div class="tx-amt ${t.type}">${S.hide?'••••':sign+fmt(t.amt)}</div>
+    </div></div>`;
+}
+
+/* ======================= 统计 ======================= */
+function statData(){
+  const kind=S.sk, yr=S.sr==='y';
+  const base=kind==='out'?BASE_OUT:BASE_IN;
+  const f=yr?10.6:(S.month===11?1:1+((S.month*37)%11-5)/24);
+  const arr=Object.keys(base).map(k=>{
+    let v=base[k]*f+S.txns.filter(t=>t.type===kind&&t.cat===k).reduce((a,t)=>a+t.amt,0)*(yr||S.month===11?1:0);
+    if(yr&&(k==='house'||k==='salary')) v+=(k==='house'?2200:12800)*10;
+    if(!yr&&S.month!==11&&(k==='house'||k==='salary')) v+=k==='house'?2200:12800;
+    const c=cat(k);return {k,n:c.n,c:c.c,i:c.i,v:Math.round(v*100)/100};
+  }).filter(d=>d.v>0).sort((a,b)=>b.v-a.v);
+  return arr;
+}
+function rStats(){
+  const data=statData(),total=data.reduce((a,b)=>a+b.v,0),yr=S.sr==='y';
+  const f=S.sf&&data.find(d=>d.k===S.sf);
+  const R=66,C=2*Math.PI*R;let off=0;
+  const segs=data.map(d=>{const len=d.v/total*C;const on=S.sf===d.k,dim=S.sf&&!on;
+    const s=`<circle cx="100" cy="100" r="${R}" fill="none" stroke="${d.c}" stroke-width="${on?26:20}" stroke-dasharray="${Math.max(0,len-2.5)} ${C}" stroke-dashoffset="${-off}" opacity="${dim?.25:1}" data-act="stat-focus" data-k="${d.k}" style="cursor:pointer;transition:all .2s"/>`;
+    off+=len;return s}).join('');
+  const label=yr?'2026年':`${S.month}月`;
+  const kindN=S.sk==='out'?'支出':'收入';
+  const n=yr?12:30,todayIdx=yr?10:22;
+  const vals=Array.from({length:n},(_,i)=>{
+    if(i>todayIdx) return 0;
+    if(yr) return total/11*(0.78+((i*41)%9)/18);
+    if(i===todayIdx) return S.txns.filter(t=>t.type===S.sk&&t.day===0).reduce((a,t)=>a+t.amt,0)||12;
+    return (total/23)*(0.35+((i*53)%17)/12)*(S.sk==='in'&&i!==9?0.15:1);
+  });
+  const mx=Math.max(...vals)||1;
+  const bars=vals.map((v,i)=>`<div class="bar ${i===todayIdx?'today':''} ${i>todayIdx?'fut':''} ${S.sb===i?'on':''}" style="height:${Math.max(3,v/mx*100)}%" data-act="bar" data-i="${i}">${S.sb===i?`<span class="tip">${yr?(i+1)+'月':S.month+'/'+(i+1)} ${money(v)}</span>`:''}</div>`).join('');
+  const prevDiff=S.sk==='out'?-8.2:4.6;
+  return `
+  <div class="hd"><h1>统计</h1><span class="sp"></span>
+    <button class="ib" data-act="toast" data-msg="导出本期报表（Excel / 图片）">${ic('export')}</button></div>
+  <section class="card st-sum">
+    <div class="t">${label} · ${kindN}</div>
+    <div class="big">${bigMoney(total)}</div>
+    <div class="r"><span>${yr?'月均':'日均'} <b>${money(total/(yr?11:23))}</b></span><span>比上期 <b class="${prevDiff>0?'up':'down'}">${prevDiff>0?'+':''}${prevDiff}%</b></span><span>${data.length} 个分类</span></div>
+  </section>
+  <section class="card" style="margin-top:12px">
+    <div class="card-h"><span>${kindN}构成</span><em>点扇区或下方条目联动</em></div>
+    <div class="donut-wrap"><svg viewBox="0 0 200 200">${segs}</svg>
+      <div class="donut-c">${f?`<span>${f.n}</span><b>${money(f.v)}</b><em>${(f.v/total*100).toFixed(1)}%</em>`:`<span>合计</span><b>${money(total)}</b><em>${label}</em>`}</div></div>
+    <div class="rank">${data.map(d=>`<div class="rk ${S.sf===d.k?'on':''}" data-act="stat-focus" data-k="${d.k}">
+      <span class="tile xs" style="--c:${d.c}">${ic(d.i)}</span>
+      <div class="rk-m"><div class="rk-t"><b>${d.n}</b><span>${money(d.v)}</span></div><div class="rk-bar" style="--c:${d.c}"><i style="width:${(d.v/data[0].v*100).toFixed(1)}%"></i></div></div>
+      <span class="rk-p">${(d.v/total*100).toFixed(1)}%</span></div>`).join('')}</div>
+  </section>
+  <section class="card" style="margin-top:12px">
+    <div class="card-h"><span>${yr?'每月':'每日'}${kindN}</span><em>点柱子看金额</em></div>
+    <div class="bars">${bars}</div>
+    <div class="bars-x"><span>${yr?'1月':'1日'}</span><span>${yr?'6月':'15日'}</span><span>${yr?'12月':'30日'}</span></div>
+  </section>`;
+}
+function fStats(){
+  const yr=S.sr==='y';
+  return `<div class="fbar">
+    <button class="ib" data-act="st-prev">${ic('chev-l','sm')}</button>
+    <span class="lbl">${yr?'2026年':S.month+'月'}</span>
+    <button class="ib" data-act="st-next">${ic('chev-r','sm')}</button>
+    <span style="flex:1"></span>
+    <span class="seg"><button class="${!yr?'on':''}" data-act="st-r" data-v="m">月</button><button class="${yr?'on':''}" data-act="st-r" data-v="y">年</button></span>
+    <span class="seg"><button class="${S.sk==='out'?'on':''}" data-act="st-k" data-v="out">支出</button><button class="${S.sk==='in'?'on':''}" data-act="st-k" data-v="in">收入</button></span>
+  </div>`;
+}
+
+/* ======================= 资产 ======================= */
+function rAssets(){
+  const all=Object.entries(ACCS);
+  const pos=all.filter(([,a])=>a.bal>0).reduce((s,[,a])=>s+a.bal,0);
+  const neg=all.filter(([,a])=>a.bal<0).reduce((s,[,a])=>s-a.bal,0);
+  return `
+  <div class="hd"><h1>资产</h1><span class="sp"></span>
+    <button class="ib" data-act="hide">${ic(S.hide?'eyeoff':'eye')}</button>
+    <button class="ib" data-act="toast" data-msg="截图识别余额：一次更新多个账户">${ic('scan')}</button></div>
+  <section class="card nw">
+    <div class="t"><span>净资产</span><span>${Object.keys(ACCS).length} 个账户</span></div>
+    <div class="big" style="font-size:34px">${bigMoney(pos-neg)}</div>
+    <div class="nw-split"><i style="width:${pos/(pos+neg)*100}%;background:var(--grad-h)"></i><i style="flex:1;background:color-mix(in srgb,var(--danger) 55%,transparent)"></i></div>
+    <div class="nw-r"><span>资产<b>${money(pos)}</b></span><span>负债<b>${money(neg)}</b></span></div>
+  </section>
+  ${GROUPS.map(([g,gn])=>{
+    const rows=all.filter(([,a])=>a.g===g);if(!rows.length) return '';
+    const sub=rows.reduce((s,[,a])=>s+a.bal,0);
+    return `<div class="grp-h"><b>${gn}</b><span>${S.hide?'••••':(sub<0?'−':'')+'¥'+fmt(sub)}</span></div>
+    <div class="card">${rows.map(([k,a])=>`<div class="ac" data-act="toast" data-msg="${a.n}：流水 / 余额校准 / 设为默认">
+      ${atile(k,'s')}<div class="ac-m"><b>${a.n}</b><span>${a.sub||'最近 · 今天 12:18'}</span></div>
+      <span class="ac-v ${a.bal<0?'neg':''}">${S.hide?'••••':(a.bal<0?'−':'')+fmt(a.bal)}</span></div>`).join('')}</div>`;
+  }).join('')}`;
+}
+function fAssets(){
+  return `<div class="acts">
+    <button data-act="open-bk" data-type="tr">${ic('swap','sm')}转账</button>
+    <button data-act="toast" data-msg="记余额：直接改成当前数字，差额自动记一笔">${ic('edit','sm')}记余额</button>
+    <button class="pri" data-act="toast" data-msg="添加账户：选类型 → 填名称和余额">${ic('plus','sm')}添加账户</button></div>`;
+}
+
+/* ======================= 我的 ======================= */
+function rMe(){
+  const out=monthOut(),pct=Math.max(0,100-out/6000*100);
+  const tiles=[
+    ['bolt','自动记账',S.auto?'已开启 · 监听 4 个 App':'未开启','auto','#159D98'],
+    ['pie','预算',`本月剩 ${pct.toFixed(0)}% · 日均 ${money(Math.max(0,6000-out)/8)}`,'budget','#6D55D9'],
+    ['repeat','周期记账','2 条 · 下次 12月1日 房租','rec','#3A84B5'],
+    ['spark','AI 增强','一句话记账 · 识别通知 · 截图','ai','#8A4FCB']
+  ];
+  const groups=[
+    ['记账',[['book','记账本管理','日常 · 旅行 · 家庭','#159D98'],['grid','分类管理','支出 14 · 收入 6','#3A84B5'],['split','子交易','AA / 退款 / 手续费','#5468D4'],['tag','记账偏好','首页展示 · 记忆回填 · 删除确认','#6D55D9']]],
+    ['外观与安全',[['palette','主题',S.dark?'深色':'浅色','#8A4FCB','theme'],['shield','安全','资产锁 · 指纹','#159D98'],['widget','桌面小组件','快记 · 本月概览','#3A84B5'],['fx','汇率','本位币 CNY · 日更','#1C93B5']]],
+    ['数据',[['cloud','备份','每天 · 上次 今天 03:00','#159D98'],['export','导出','Excel / JSON','#3A84B5'],['import','导入','从 JSON 还原','#5468D4'],['trash','回收站','30 天内可恢复','#7A8494'],['history','已忽略通知','查看 / 恢复','#7A8494']]],
+    ['关于',[['info','关于厘记','版本 2.2.0','#6D55D9'],['receipt','重新查看引导','账本 → 账户 → 自动记账','#159D98']]]
+  ];
+  return `
+  <div class="hd"><h1>我的</h1><span class="sp"></span>
+    <button class="ib" data-act="theme">${ic(S.dark?'sun':'moon')}</button></div>
+  <section class="card me-hd">
+    <span class="me-av">厘</span>
+    <div style="flex:1"><b>${S.ledgers[S.li]}</b><span>已记账 128 天 · 共 2,341 笔</span></div>
+    <button class="ib" data-act="ledger">${ic('swap','sm')}</button>
+  </section>
+  <div class="tiles">${tiles.map(([i,t,s,k,c])=>`<button class="mt" data-act="me-tile" data-k="${k}">
+    <span class="row"><span class="tile s" style="--c:${c}">${ic(i)}</span>${k==='auto'?`<span class="sw ${S.auto?'on':''}"></span>`:ic('chev-r','sm')}</span>
+    <span><b>${t}</b><br><span class="sub">${s}</span></span></button>`).join('')}</div>
+  ${groups.map(([g,items])=>`<div class="sec-h"><span>${g}</span></div><div class="card lst">${items.map(([i,t,s,c,a])=>`
+    <button class="li" style="--c:${c}" data-act="${a||'toast'}" data-msg="${t}：${s}">
+      <span class="lic">${ic(i)}</span><span class="li-m"><b>${t}</b><span>${s}</span></span>${ic('chev-r','sm')}</button>`).join('')}</div>`).join('')}`;
+}
+
+/* ======================= 待确认 ======================= */
+function rPending(){
+  const n=S.pending.length;
+  const cards=n?S.pending.map(p=>`
+    <div class="card pc" data-pid="${p.id}">
+      <div class="pc-top">${ic('bell','xs')}<span>${p.src} · ${p.time}</span><span class="tag">来自通知</span></div>
+      <div class="pc-main"><b>${p.m}</b><span class="pc-amt">${S.hide?'¥••••':'¥'+fmt(p.amt)}</span></div>
+      <div class="chips">${[p.orig||p.cat,...p.alt].slice(0,3).map(k=>`<button class="chip ${k===p.cat?'on':''}" data-act="p-cat" data-pid="${p.id}" data-k="${k}">${tile(k,'xs')}${cat(k).n}</button>`).join('')}
+        <button class="chip plain" data-act="toast" data-msg="展开全部分类">更多</button></div>
+      <div class="pc-row"><button class="mchip" data-act="p-acc" data-pid="${p.id}">${atile(p.acc,'xs')}<span>${acc(p.acc).n}</span>${ic('chev-d','xs')}</button>
+        <span style="font-size:11px;color:var(--ink3)">按商户历史预填</span></div>
+      <div class="pc-btns"><button class="gh" data-act="p-ignore" data-pid="${p.id}">忽略</button>
+        <button class="ok" data-act="p-ok" data-pid="${p.id}">${ic('check','sm')}入账</button></div>
+    </div>`).join(''):`<div class="card empty" style="padding:44px 16px">
+      <span class="tile" style="--c:var(--teal);margin:0 auto 10px;width:52px;height:52px">${ic('check','lg')}</span>
+      都处理完了<br><span style="font-size:12px">新的支付通知会自动出现在这里</span></div>`;
+  return `
+  <div class="hd"><button class="back" data-act="back">${ic('chev-l','sm')}</button><h1>待确认</h1><span class="sp"></span>
+    <button class="ib" data-act="toast" data-msg="截图识别 / 剪贴板导入 / 发出去没通知？">${ic('scan')}</button></div>
+  <div class="tabs2">
+    <button class="${S.ptab==='p'?'on':''}" data-act="ptab" data-v="p">待确认 ${n}</button>
+    <button class="${S.ptab==='f'?'on':''}" data-act="ptab" data-v="f">解析失败 1</button>
+    <button class="${S.ptab==='i'?'on':''}" data-act="ptab" data-v="i">已忽略 6</button>
+    <button class="${S.ptab==='c'?'on':''}" data-act="ptab" data-v="c">已入账</button></div>
+  ${cards}`;
+}
+function fPending(){
+  const n=S.pending.length;
+  return n?`<button class="cta" data-act="confirm-all">${ic('check','sm')}全部按预填入账（${n}）</button>`:'';
+}
+
+/* ======================= 悬浮窗 ======================= */
+function rOverlay(){
+  const o=S.ov,p={src:'微信支付',m:'瑞幸咖啡',amt:18};
+  const chipsK=[o.cat,'food','other'].filter((v,i,a)=>a.indexOf(v)===i).slice(0,3);
+  let card='';
+  const anim=o.anim?'anim':'';o.anim=false;
+  if(o.state==='card'){
+    card=`<div class="ovc ${anim}">
+      <div class="ovc-top"><span>${p.src} · 18:32</span><span class="tag">来自通知</span><span class="sp"></span>
+        <button class="ib" data-act="ov-mask">${ic(o.mask?'eyeoff':'eye','sm')}</button>
+        <button class="ib" data-act="ov-later">${ic('close','sm')}</button></div>
+      <div class="m">${p.m} <span>· ${acc(o.acc).n}</span></div>
+      <div class="a">${o.mask?'<span class="cur">¥</span>•••':'<span class="cur">¥</span>18.00'}</div>
+      <div class="f"><label>分类</label><div>
+        <div class="chips">${chipsK.map(k=>`<button class="chip plain ${k===o.cat?'on':''}" data-act="ov-cat" data-k="${k}">${cat(k).n}</button>`).join('')}
+          <button class="chip plain ${o.more?'on':''}" data-act="ov-more">更多</button></div>
+        ${o.more?`<div class="morecats">${Object.keys(CATS).filter(k=>CATS[k].t==='out').map(k=>`<button class="${k===o.cat?'on':''}" data-act="ov-cat" data-k="${k}">${cat(k).n}</button>`).join('')}</div>`:''}
+      </div></div>
+      <div class="f"><label>账户</label><div class="agrid">${['wx','ali','cmb','cc','cash'].map(k=>`<button class="${k===o.acc?'on':''}" data-act="ov-acc" data-k="${k}">${acc(k).n}</button>`).join('')}</div></div>
+      <div class="hint">${ic('shield','xs')}已按 12 次历史记录预填，直接入账即可</div>
+      <button class="cta" data-act="ov-ok">${ic('check','sm')}入账</button>
+      <div class="foot"><button data-act="ov-later">忽略</button><button data-act="ov-later">稍后</button></div>
+    </div>`;
+  }else if(o.state==='done'){
+    card=`<div class="ovc ${anim}"><div class="done-c"><div class="ok">${ic('check','lg')}</div><b>已入账</b>
+      <p>${p.m} · ${cat(o.cat).n} · ${acc(o.acc).n} · ¥18.00</p>
+      <button class="undo" data-act="ov-undo"><i id="undoBar" style="width:${o.left/3*100}%"></i>${ic('undo','sm')}撤销<em id="undoCd">${o.left} 秒后收起</em></button>
+      <div class="foot"><button data-act="ov-again">再记一笔</button></div></div></div>`;
+  }
+  return `<div class="chat">
+    <div class="chat-bar"><span>‹</span><span>小周</span><span>⋯</span></div>
+    <div class="msgs"><div class="msg">下午一起喝咖啡吗？</div><div class="msg me">好啊，我先买了</div><div class="msg">那我请晚饭 😄</div></div></div>
+    ${o.state==='bubble'?`<button class="bubble" data-act="ov-again">${ic('plus')}</button>`:`<div class="ov-dim" data-act="ov-later"></div>${card}`}`;
+}
+
+/* ======================= 记一笔 sheet ======================= */
+function openBk(opts={}){
+  const t=opts.edit?S.txns.find(x=>x.id===opts.edit):null;
+  S.bk={
+    type:t?t.type:(opts.type||'out'),
+    expr:t?String(t.amt):(opts.amt?String(opts.amt):''),
+    cat:t?t.cat:(opts.cat||(opts.type==='in'?'salary':opts.type==='tr'?'transfer':S.recent[0])),
+    acc:t?t.acc:(opts.acc||'wx'),to:t&&t.to?t.to:'cc',
+    day:t?t.day:0,note:t?t.note:(opts.note||''),pop:null,edit:t?t.id:null
+  };
+  S.sheet='bk';renderSheet();
+}
+function evalExpr(e){
+  if(!e) return 0;
+  const parts=e.split(/([+\-])/).filter(Boolean);let s=0,op='+';
+  for(const p of parts){if(p==='+'||p==='-'){op=p;continue}const v=parseFloat(p)||0;s=op==='+'?s+v:s-v}
+  return Math.round(s*100)/100;
+}
+function rBk(){
+  const b=S.bk,v=evalExpr(b.expr),hasOp=/[+\-]/.test(b.expr.replace(/^-/,''));
+  const catKeys=Object.keys(CATS).filter(k=>CATS[k].t===b.type);
+  const ordered=b.type==='out'?[...S.recent.filter(k=>catKeys.includes(k)),...catKeys.filter(k=>!S.recent.includes(k))]:catKeys;
+  const mid=b.type==='tr'
+    ?`<div class="trn">
+       <div class="trn-row"><span>从</span><div class="chips">${Object.keys(ACCS).map(k=>`<button class="chip ${k===b.acc?'on':''}" data-act="bk-from" data-k="${k}">${atile(k,'xs')}${acc(k).n}</button>`).join('')}</div></div>
+       <div class="trn-row"><span>到</span><div class="chips">${Object.keys(ACCS).filter(k=>k!==b.acc).map(k=>`<button class="chip ${k===b.to?'on':''}" data-act="bk-to" data-k="${k}">${atile(k,'xs')}${acc(k).n}</button>`).join('')}</div></div></div>`
+    :`<div class="cats">${ordered.map(k=>`<button class="cat ${k===b.cat?'on':''}" data-act="bk-cat" data-k="${k}">${tile(k)}<span>${cat(k).n}</span></button>`).join('')}</div>`;
+  const dayN=['今天','昨天','前天'][b.day]||'今天';
+  const ok=v>0&&(b.type!=='tr'||b.acc!==b.to);
+  return `<div class="grab"></div>
+  <div class="bk-top">
+    <span class="seg"><button class="${b.type==='out'?'on':''}" data-act="bk-type" data-v="out">支出</button><button class="${b.type==='in'?'on':''}" data-act="bk-type" data-v="in">收入</button><button class="${b.type==='tr'?'on':''}" data-act="bk-type" data-v="tr">转账</button></span>
+    <button class="ib" data-act="sheet-close">${ic('close')}</button></div>
+  <div class="bk-amt"><span class="ex">${hasOp?b.expr.replace(/-/g,' − ').replace(/\+/g,' + ')+' =':(b.edit?'编辑这笔':'')}</span>
+    <div class="v ${v?b.type:'zero'}"><span class="cur">¥</span>${v?fmt(v):'0.00'}</div></div>
+  ${mid}
+  <div class="meta">
+    ${b.type!=='tr'?`<button class="mchip" data-act="bk-pop" data-v="acc">${atile(b.acc,'xs')}<span>${acc(b.acc).n}</span>${ic('chev-d','xs')}</button>`:''}
+    <button class="mchip" data-act="bk-day">${ic('cal','sm')}<span>${dayN}</span></button>
+    <input class="note" id="bkNote" placeholder="备注（选填）" value="${(b.note||'').replace(/"/g,'&quot;')}">
+  </div>
+  ${b.pop==='acc'?`<div class="pop">${Object.keys(ACCS).map(k=>`<button class="${k===b.acc?'on':''}" data-act="bk-acc" data-k="${k}">${atile(k,'xs')}${acc(k).n}</button>`).join('')}</div>`:''}
+  <div class="pad">
+    ${['1','2','3'].map(k=>`<button class="k" data-act="k" data-k="${k}">${k}</button>`).join('')}
+    <button class="k bs" data-act="k" data-k="bs">${ic('bksp')}</button>
+    ${['4','5','6'].map(k=>`<button class="k" data-act="k" data-k="${k}">${k}</button>`).join('')}
+    <button class="k op" data-act="k" data-k="+">+</button>
+    ${['7','8','9'].map(k=>`<button class="k" data-act="k" data-k="${k}">${k}</button>`).join('')}
+    <button class="k done ${ok?'':'off'}" data-act="bk-save" data-lp="save">${b.edit?'保存':'完成'}<span>${b.edit?'':'长按 · 再记一笔'}</span></button>
+    <button class="k" data-act="k" data-k=".">.</button>
+    <button class="k" data-act="k" data-k="0">0</button>
+    <button class="k op" data-act="k" data-k="-">−</button>
+  </div>`;
+}
+function keyIn(k){
+  const b=S.bk;let e=b.expr;
+  if(k==='bs'){e=e.slice(0,-1)}
+  else if(k==='+'||k==='-'){if(!e) return; if(/[+\-]$/.test(e)) e=e.slice(0,-1); e+=k}
+  else{
+    const cur=e.split(/[+\-]/).pop();
+    if(k==='.'&&cur.includes('.')) return;
+    if(cur.includes('.')&&cur.split('.')[1].length>=2) return;
+    if(cur==='0'&&k!=='.') e=e.slice(0,-1);
+    if(k==='.'&&cur==='') e+='0';
+    if(cur.replace('.','').length>=8) return;
+    e+=k;
+  }
+  b.expr=e;renderSheet();
+}
+function saveBk(again){
+  const b=S.bk,v=evalExpr(b.expr);if(!(v>0)) return;
+  if(b.type==='tr'&&b.acc===b.to) return;
+  const note=(document.getElementById('bkNote')||{}).value||'';
+  const cat0=b.type==='tr'?'transfer':b.cat;
+  if(b.edit){
+    const t=S.txns.find(x=>x.id===b.edit);Object.assign(t,{type:b.type,cat:cat0,amt:v,acc:b.acc,to:b.to,day:b.day,note});
+    closeSheet();toast('已保存修改');return;
+  }
+  const t=T(b.type,cat0,v,note,b.acc,b.day,now(),b.type==='tr'?b.to:undefined);
+  S.txns.unshift(t);
+  if(b.type==='out'){S.recent=[cat0,...S.recent.filter(k=>k!==cat0)].slice(0,6)}
+  const msg=`已记 ${cat(cat0).n} ¥${fmt(v)}`;
+  if(again){b.expr='';b.note='';renderSheet();render();toast(msg+' · 继续记',()=>{S.txns=S.txns.filter(x=>x.id!==t.id);render()});return}
+  closeSheet();toast(msg,()=>{S.txns=S.txns.filter(x=>x.id!==t.id);render()});
+}
+
+/* ======================= 一句话快记 ======================= */
+function parseQ(s){
+  s=(s||'').trim();if(!s) return null;
+  const m=s.match(/(\d+(?:\.\d{1,2})?)/);const amt=m?parseFloat(m[1]):0;
+  const kw=[[/工资|薪/,'salary','in'],[/红包/,'redpkt','in'],[/退款|返现/,'refund','in'],[/兼职|稿费/,'brief','in'],[/理财|收益|利息/,'invest','in'],
+    [/咖啡|奶茶|瑞幸|星巴克/,'coffee','out'],[/早餐|午餐|午饭|晚饭|晚餐|外卖|吃|饭/,'food','out'],[/地铁|公交|打车|滴滴|加油|停车/,'transport','out'],
+    [/超市|日用|纸巾|洗/,'daily','out'],[/衣|鞋|淘宝|京东|买/,'shop','out'],[/电影|游戏|会员|ktv/i,'game','out'],[/房租|水电|物业/,'house','out'],
+    [/话费|流量/,'phone','out'],[/药|医院|挂号/,'med','out'],[/机票|火车|酒店|高铁/,'travel','out'],[/礼|份子/,'gift','out']];
+  let c='other',type='out';for(const [r,k,t] of kw){if(r.test(s)){c=k;type=t;break}}
+  const ak=[[/微信/,'wx'],[/支付宝|花呗/,'ali'],[/现金/,'cash'],[/信用卡/,'cc'],[/招行|招商|储蓄|银行卡/,'cmb']];
+  let a='wx';for(const [r,k] of ak){if(r.test(s)){a=k;break}}
+  const note=s.replace(m?m[0]:'','').replace(/元|块|微信|支付宝|现金|信用卡|招行|招商|储蓄卡|银行卡/g,'').trim()||cat(c).n;
+  return {amt,cat:c,type,acc:a,note};
+}
+function rQuick(){
+  return `<div class="grab"></div>
+  <div class="q-title">${ic('spark')}<b>一句话记账</b><span class="sp"></span><button class="ib" data-act="sheet-close">${ic('close')}</button></div>
+  <textarea class="q-in" id="qIn" placeholder="打一句，如「午餐 25 微信」">${S.q}</textarea>
+  <div class="q-ex">${['午餐 25 微信','打车 32.5 支付宝','超市 86 信用卡','工资 12800 招行'].map(x=>`<button data-act="q-ex" data-v="${x}">${x}</button>`).join('')}</div>
+  <div id="qPrev"></div>
+  <div class="q-tools"><button data-act="toast" data-msg="截图识别：可一次识别多笔">${ic('camera','sm')}截图识别</button>
+    <button data-act="q-ex" data-v="星巴克 拿铁 36 支付宝">${ic('clip','sm')}从剪贴板</button></div>
+  <button class="cta" id="qOk" data-act="q-save">${ic('check','sm')}入账</button>`;
+}
+function updQ(){
+  const p=parseQ(S.q),box=document.getElementById('qPrev'),okb=document.getElementById('qOk');if(!box) return;
+  if(p&&p.amt>0){
+    box.innerHTML=`<div class="q-prev ok">${tile(p.cat,'s')}<div class="tx-m"><b>${p.note}</b><span>${cat(p.cat).n} · ${acc(p.acc).n} · 今天</span></div><div class="tx-amt ${p.type}">${p.type==='out'?'−':'+'}${fmt(p.amt)}</div></div>`;
+    okb.classList.remove('off');
+  }else{
+    box.innerHTML=`<div class="q-prev"><span style="font-size:12.5px;color:var(--ink3)">写上金额就能识别：分类、账户、备注会自动补全</span></div>`;
+    okb.classList.add('off');
+  }
+}
+
+/* ======================= 说明栏 ======================= */
+const NOTES={
+  home:{t:'首页：看一眼，点一下',l:'首页只回答两个问题——「这个月花了多少、还能花多少」和「有什么要我处理」。其余操作全部落在拇指够得到的下半屏。',
+    r:[['信息在上，操作在下','顶部只放只读信息（账本、本月支出、预算）；待确认、常用模板、记一笔都在屏幕下 60%。'],
+       ['预算换成「日均可花」','比百分比更好行动：今天还能花多少一眼就知道。'],
+       ['常用模板一键记','按最近习惯生成「早餐 ¥15」「地铁 ¥4」这类 chip，点一下直接入账并给撤销；长按打开键盘改金额。'],
+       ['待确认合成一条','不再散落在列表里：一条卡片说清几笔、哪些商户，右侧「全部入账」一步清空。'],
+       ['左滑按距离露出','编辑 / 删除跟手出现，滑一半松手自动回弹，不会误删；点流水直接进编辑。']],
+    g:[['plus','长按「记一笔」→ 一句话快记'],['swap','左滑流水 → 编辑 / 删除'],['edit','长按模板 → 改金额再记'],['eye','眼睛 → 全局隐藏金额']]},
+  stats:{t:'统计：切换都在拇指下',l:'时间与口径切换从顶部挪到底部悬浮条，翻月、切年、切收支都不用抬手。图表与排行合一，减少来回对照。',
+    r:[['悬浮切换条','‹ 11月 › · 月/年 · 支出/收入 固定在底栏上方，单手连续翻看。'],
+       ['环图 + 排行联动','点扇区或条目都会高亮同一分类，中心直接显示金额和占比。'],
+       ['先给结论','顶部卡片给总额、日均、比上期变化，红涨绿降一眼可读。'],
+       ['柱状图可点','每日 / 每月柱子点一下看金额，今天用渐变标出。']],
+    g:[['chev-l','‹ › 翻上 / 下一期'],['pie','点扇区 → 聚焦分类'],['stats','点柱子 → 看当天金额']]},
+  assets:{t:'资产：一屏看清家底',l:'净资产、资产负债比例放在最上方；账户按「日常钱包 / 银行卡 / 信用卡 / 理财」分组，每组给小计。',
+    r:[['底部三个动作','转账、记余额、添加账户放在底部，是资产页最常做的三件事。'],
+       ['记余额代替对账','直接改成当前余额，差额自动生成一笔「余额校准」，不用手算。'],
+       ['信用卡写清还款日','副标题直接显示还款日和额度，负债用红色区分。'],
+       ['账户图标自动匹配','微信 / 支付宝 / 银行卡 / 信用卡 / 现金 / 理财各有专属图标与色相。']],
+    g:[['swap','转账 → 直接打开转账表单'],['eye','眼睛 → 隐藏全部余额'],['scan','截图 → 一次识别多个余额']]},
+  me:{t:'我的：高频变磁贴，低频进列表',l:'设置项从 17 行长列表重排：最常用的 4 件事做成 2×2 磁贴，其余按「记账 / 外观与安全 / 数据 / 关于」分组。',
+    r:[['磁贴直接给状态','自动记账显示是否开启和监听数量；预算显示剩余比例与日均，不点进去也知道情况。'],
+       ['开关就地切换','自动记账磁贴点一下就能开关，不必进二级页。'],
+       ['每行一句副标题','说清这一项管什么，减少「点进去看看」。'],
+       ['危险操作单独归组','回收站、已忽略通知收在「数据」组末尾。']],
+    g:[['bolt','点自动记账磁贴 → 开 / 关'],['palette','主题 → 浅 / 深切换'],['swap','账本卡片 → 切换账本']]},
+  bk:{t:'记一笔：键盘在下，完成在右',l:'整张表单为单手设计：键盘占下半屏，「完成」跨两行贴近右手拇指；类别按最近使用排序，大多数情况只需输金额。',
+    r:[['类别按最近使用排序','最近用过的排最前，两行内覆盖 90% 场景，其余向下滑。'],
+       ['账户 / 日期 / 备注一行','都是 chip，点一下就改：账户弹出两列选择，日期在今天 / 昨天 / 前天间切换。'],
+       ['键盘支持连算','12+8−3 直接算，金额区上方显示算式。'],
+       ['长按完成 = 再记一笔','连记场景不用关了再开，金额清空、分类与账户保留。'],
+       ['保存后给撤销','底部 toast 3 秒内可撤销，不弹确认框。']],
+    g:[['plus','12+8 → 自动求和'],['check','长按完成 → 保存并继续'],['cal','日期 chip → 今天 / 昨天 / 前天']]},
+  quick:{t:'一句话快记：说人话就行',l:'长按底栏「记一笔」进入。输入一句话，实时识别金额、分类、账户；本地规则先行，复杂句再交给 AI。',
+    r:[['实时预览','边打字边出结果卡片，看到对了再点入账。'],
+       ['示例即模板','常见句式做成 chip，点一下填入，教用户怎么说。'],
+       ['截图 / 剪贴板入口','同一面板里切换输入方式，不用另找入口。']],
+    g:[['spark','「午餐 25 微信」→ 餐饮 · 微信 · ¥25'],['clip','剪贴板 → 自动粘贴识别']]},
+  pending:{t:'待确认：默认即答案',l:'支付通知已经知道金额、商户和时间，每张卡按商户历史预填分类与账户，用户只需要确认。',
+    r:[['一卡一操作','卡片底部「入账」占满宽度，左侧「忽略」更小更灰，降低误触。'],
+       ['候选 3 个分类','只给 3 个最可能的分类 chip，再加「更多」，不弹级联菜单。'],
+       ['全部按预填入账','底部大按钮一次清空，适合攒了一天再处理。'],
+       ['状态分页','待确认 / 解析失败 / 已忽略 / 已入账，失败的单独列出不混在一起。']],
+    g:[['check','全部入账 → 按预填批量入账'],['grid','点分类 chip → 当场改'],['chat','点账户 → 轮换账户']]},
+  overlay:{t:'悬浮窗：不离开当前 App',l:'付款后直接在当前 App 上弹出确认卡。延续合并后的设计：分类 chip + 卡内展开更多，账户常显网格直选，无级联弹层。',
+    r:[['居中 + 中等遮罩','聚焦但不吓人；点遮罩等同「稍后」。'],
+       ['账户常显网格','三列直选，改账户少一步；分类「更多」在卡内展开，不盖住按钮。'],
+       ['入账后原地给撤销','3 秒倒计时条，结束后收成气泡，不打断当前操作。'],
+       ['金额可遮蔽','眼睛按钮即时隐藏金额，避免在别人面前露出。']],
+    g:[['check','入账 → 原地变结果'],['undo','3 秒内撤销'],['plus','气泡 → 再弹确认卡']]}
+};
+function rNotes(){
+  const key=S.sheet||S.tab,n=NOTES[key];
+  document.getElementById('notes').innerHTML=`
+    <h2>${n.t}</h2><p class="lede">${n.l}</p>
+    <h3>本页怎么做到顺手</h3>
+    <ul class="rules">${n.r.map((x,i)=>`<li><span class="n">${i+1}</span><div><b>${x[0]}</b><p>${x[1]}</p></div></li>`).join('')}</ul>
+    <h3>手势与捷径</h3>
+    <div class="kv">${n.g.map(x=>`<span>${ic(x[0],'sm')}${x[1]}</span>`).join('')}</div>
+    <h3>全局原则</h3>
+    <div class="principles">
+      <div class="pr"><b>${ic('me','sm')}拇指优先</b><p>主操作都在下 60%；底栏离边 14px，中间「记一笔」最大最近。</p></div>
+      <div class="pr"><b>${ic('check','sm')}默认即答案</b><p>能预填就预填，用户只做确认；改是例外，不是流程。</p></div>
+      <div class="pr"><b>${ic('undo','sm')}撤销代替确认</b><p>保存、删除、入账都直接执行，给 3 秒撤销，不弹二次确认框。</p></div>
+      <div class="pr"><b>${ic('palette','sm')}颜色只给操作</b><p>青绿紫只用在按钮、选中、强调；列表与数字保持中性，读数不累。</p></div>
+    </div>`;
+}
+
+/* ======================= 渲染 ======================= */
+const SCREENS={home:rHome,stats:rStats,assets:rAssets,me:rMe,pending:rPending,overlay:rOverlay};
+function render(){
+  const sc=document.getElementById('screen');
+  sc.innerHTML=SCREENS[S.tab]();
+  sc.classList.toggle('sub',S.tab==='pending');
+  sc.style.padding=S.tab==='overlay'?'0':'';
+  const fl=document.getElementById('float');
+  const fh=S.tab==='stats'?fStats():S.tab==='assets'?fAssets():S.tab==='pending'?fPending():'';
+  fl.innerHTML=fh;fl.classList.toggle('on',!!fh);fl.classList.toggle('low',S.tab==='pending');
+  sc.classList.toggle('hasf',!!fh&&S.tab!=='pending');
+  const sub=S.tab==='pending'||S.tab==='overlay';
+  document.getElementById('tabbar').classList.toggle('hide',sub);
+  renderTabbar();rNotes();
+  document.querySelectorAll('#nav [data-go]').forEach(b=>b.classList.toggle('on',S.sheet?b.dataset.go===S.sheet:b.dataset.go===S.tab));
+}
+function renderTabbar(){
+  const t=(k,i,n,bd)=>`<button class="tab ${S.tab===k?'on':''}" data-act="tab" data-k="${k}">${ic(i)}<span>${n}</span>${bd?`<span class="bd">${bd}</span>`:''}</button>`;
+  document.getElementById('tabbar').innerHTML=
+    t('home','home','首页',S.pending.length)+t('stats','stats','统计')+
+    `<button class="pill" data-act="open-bk" data-lp="pill">${ic('plus')}<span>记一笔</span></button>`+
+    t('assets','wallet','资产')+t('me','me','我的');
+}
+function renderSheet(){
+  const sh=document.getElementById('sheet');
+  document.getElementById('scrim').classList.toggle('on',!!S.sheet);
+  sh.classList.toggle('on',!!S.sheet);
+  if(S.sheet==='bk'){sh.innerHTML=rBk();const n=document.getElementById('bkNote');n&&n.addEventListener('input',e=>{S.bk.note=e.target.value})}
+  else if(S.sheet==='quick'){sh.innerHTML=rQuick();const q=document.getElementById('qIn');q.addEventListener('input',e=>{S.q=e.target.value;updQ()});updQ();setTimeout(()=>q.focus(),280)}
+  rNotes();
+  document.querySelectorAll('#nav [data-go]').forEach(b=>b.classList.toggle('on',S.sheet?b.dataset.go===S.sheet:b.dataset.go===S.tab));
+}
+function closeSheet(){S.sheet=null;renderSheet();render()}
+function go(tab){
+  if(S.sheet){S.sheet=null;renderSheet()}
+  if(tab!=='pending'&&tab!=='overlay') S.prev=tab;
+  S.tab=tab;S.sf=null;S.sb=null;
+  if(tab==='overlay'){clearOvTimer();S.ov.state='card';S.ov.more=false;S.ov.anim=true}
+  document.getElementById('screen').scrollTop=0;render();
+}
+
+/* ======================= toast ======================= */
+let toastT=null,undoFn=null;
+function toast(msg,undo){
+  const el=document.getElementById('toast');
+  document.getElementById('toastMsg').textContent=msg;
+  undoFn=undo||null;document.getElementById('toastUndo').style.display=undo?'':'none';
+  el.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('on'),undo?3200:1800);
+}
+document.getElementById('toastUndo').addEventListener('click',()=>{if(undoFn){undoFn();undoFn=null;toast('已撤销')}});
+function ptoast(msg){const el=document.getElementById('ptoast');el.textContent=msg;el.classList.add('on');clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove('on'),1600)}
+
+/* ======================= 悬浮窗计时 ======================= */
+function clearOvTimer(){if(S.ov.timer){clearInterval(S.ov.timer);S.ov.timer=null}}
+function startUndo(){
+  clearOvTimer();S.ov.left=3;let ms=3000;
+  S.ov.timer=setInterval(()=>{
+    ms-=100;S.ov.left=Math.ceil(ms/1000);
+    const bar=document.getElementById('undoBar'),cd=document.getElementById('undoCd');
+    if(bar) bar.style.width=(ms/3000*100)+'%';
+    if(cd) cd.textContent=S.ov.left+' 秒后收起';
+    if(ms<=0){clearOvTimer();S.ov.state='bubble';if(S.tab==='overlay')render()}
+  },100);
+}
+
+/* ======================= 动作 ======================= */
+const ACT={
+  tab:el=>go(el.dataset.k),
+  go:el=>go(el.dataset.to),
+  back:()=>go(S.prev||'home'),
+  toast:el=>toast(el.dataset.msg),
+  hide:()=>{S.hide=!S.hide;render()},
+  theme:()=>setDark(!S.dark),
+  ledger:()=>{S.li=(S.li+1)%S.ledgers.length;render();toast('已切换到 '+S.ledgers[S.li])},
+  'confirm-all':(el,e)=>{e.stopPropagation();confirmAll()},
+  tpl:el=>{const t=TPL[+el.dataset.i];const x=T('out',t.cat,t.amt,t.note,t.acc,0,now());S.txns.unshift(x);render();
+    toast(`已记 ${t.note} ¥${fmt(t.amt)}`,()=>{S.txns=S.txns.filter(y=>y.id!==x.id);render()})},
+  'tx-edit':el=>{if(openRow&&!el.closest('.tx-acts')){closeRow();return}closeRow();openBk({edit:+el.dataset.id})},
+  'tx-del':el=>{const id=+el.dataset.id,i=S.txns.findIndex(t=>t.id===id),t=S.txns[i];S.txns.splice(i,1);openRow=null;render();
+    toast('已删除 '+(t.note||cat(t.cat).n),()=>{S.txns.splice(i,0,t);render()})},
+  'st-r':el=>{S.sr=el.dataset.v;S.sf=null;S.sb=null;render()},
+  'st-k':el=>{S.sk=el.dataset.v;S.sf=null;S.sb=null;render()},
+  'st-prev':()=>{if(S.sr==='m'){S.month=S.month===1?12:S.month-1}S.sf=null;S.sb=null;render()},
+  'st-next':()=>{if(S.sr==='m'){S.month=S.month===12?1:S.month+1}S.sf=null;S.sb=null;render()},
+  'stat-focus':el=>{S.sf=S.sf===el.dataset.k?null:el.dataset.k;render()},
+  bar:el=>{const i=+el.dataset.i;S.sb=S.sb===i?null:i;render()},
+  'open-bk':el=>openBk({type:el.dataset.type}),
+  'me-tile':el=>{const k=el.dataset.k;if(k==='auto'){S.auto=!S.auto;render();toast(S.auto?'自动记账已开启':'自动记账已关闭')}
+    else if(k==='ai'){S.sheet='quick';S.q='';renderSheet()}
+    else toast({budget:'预算：总额 ¥6,000 · 分类预算 3 项',rec:'周期记账：工资 / 房租到点自动补记'}[k])},
+  ptab:el=>{S.ptab=el.dataset.v;render()},
+  'p-cat':el=>{const p=S.pending.find(x=>x.id==el.dataset.pid);p.orig=p.orig||p.cat;p.cat=el.dataset.k;render()},
+  'p-acc':el=>{const p=S.pending.find(x=>x.id==el.dataset.pid);const ks=Object.keys(ACCS).filter(k=>ACCS[k].bal>-1e9);p.acc=ks[(ks.indexOf(p.acc)+1)%ks.length];render()},
+  'p-ok':el=>pendOut(+el.dataset.pid,true),
+  'p-ignore':el=>pendOut(+el.dataset.pid,false),
+  'sheet-close':()=>closeSheet(),
+  'bk-type':el=>{const b=S.bk;b.type=el.dataset.v;b.cat=b.type==='in'?'salary':b.type==='tr'?'transfer':S.recent[0];if(b.type==='tr'&&b.acc===b.to)b.to=Object.keys(ACCS).find(k=>k!==b.acc);b.pop=null;renderSheet()},
+  'bk-cat':el=>{S.bk.cat=el.dataset.k;renderSheet()},
+  'bk-pop':el=>{S.bk.pop=S.bk.pop?null:el.dataset.v;renderSheet()},
+  'bk-acc':el=>{S.bk.acc=el.dataset.k;S.bk.pop=null;renderSheet()},
+  'bk-from':el=>{const b=S.bk;b.acc=el.dataset.k;if(b.to===b.acc)b.to=Object.keys(ACCS).find(k=>k!==b.acc);renderSheet()},
+  'bk-to':el=>{S.bk.to=el.dataset.k;renderSheet()},
+  'bk-day':()=>{S.bk.day=(S.bk.day+1)%3;renderSheet()},
+  k:el=>keyIn(el.dataset.k),
+  'bk-save':()=>saveBk(false),
+  'q-ex':el=>{S.q=el.dataset.v;const q=document.getElementById('qIn');if(q)q.value=S.q;updQ()},
+  'q-save':()=>{const p=parseQ(S.q);if(!p||!(p.amt>0))return;const x=T(p.type,p.cat,p.amt,p.note,p.acc,0,now());S.txns.unshift(x);S.q='';
+    S.sheet=null;renderSheet();if(S.tab!=='home')go('home');else render();toast(`已记 ${cat(p.cat).n} ¥${fmt(p.amt)}`,()=>{S.txns=S.txns.filter(y=>y.id!==x.id);render()})},
+  'ov-cat':el=>{S.ov.cat=el.dataset.k;S.ov.more=false;render()},
+  'ov-more':()=>{S.ov.more=!S.ov.more;render()},
+  'ov-acc':el=>{S.ov.acc=el.dataset.k;render()},
+  'ov-mask':()=>{S.ov.mask=!S.ov.mask;render()},
+  'ov-ok':()=>{S.ov.state='done';S.ov.anim=true;render();startUndo()},
+  'ov-undo':()=>{clearOvTimer();S.ov.state='card';S.ov.anim=true;render();toast('已撤销，可重新确认')},
+  'ov-later':()=>{clearOvTimer();S.ov.state='bubble';render()},
+  'ov-again':()=>{clearOvTimer();S.ov.state='card';S.ov.more=false;S.ov.anim=true;render()}
+};
+function pendOut(id,ok){
+  const card=document.querySelector(`.pc[data-pid="${id}"]`);
+  const p=S.pending.find(x=>x.id===id);if(!p) return;
+  const done=()=>{
+    const i=S.pending.indexOf(p);S.pending.splice(i,1);let x=null;
+    if(ok){x=T('out',p.cat,p.amt,p.m,p.acc,0,p.time);S.txns.unshift(x)}
+    render();
+    toast(ok?`已入账 ${p.m} ¥${fmt(p.amt)}`:`已忽略 ${p.m}`,()=>{S.pending.splice(i,0,p);if(x)S.txns=S.txns.filter(y=>y.id!==x.id);render()});
+  };
+  if(card){card.classList.add('out');setTimeout(done,220)}else done();
+}
+function confirmAll(){
+  if(!S.pending.length) return;
+  const ps=S.pending.splice(0),xs=ps.map(p=>T('out',p.cat,p.amt,p.m,p.acc,0,p.time));
+  S.txns.unshift(...xs);render();
+  toast(`已入账 ${ps.length} 笔 · 共 ¥${fmt(ps.reduce((a,p)=>a+p.amt,0))}`,()=>{S.pending=ps;S.txns=S.txns.filter(t=>!xs.includes(t));render()});
+}
+function setDark(on){S.dark=on;document.body.classList.toggle('dark',on);document.querySelector('[data-tool="dark"]').classList.toggle('on',on);render()}
+
+/* ======================= 事件：点击 / 长按 / 左滑 ======================= */
+let suppress=false,lpT=null,lpStart=null,openRow=null,drag=null;
+const LP={
+  pill:()=>{S.sheet='quick';S.q='';renderSheet()},
+  tpl:el=>{const t=TPL[+el.dataset.i];openBk({type:'out',cat:t.cat,acc:t.acc,note:t.note,amt:t.amt})},
+  save:()=>saveBk(true)
+};
+const phone=document.getElementById('phone');
+phone.addEventListener('click',e=>{
+  if(suppress){suppress=false;e.preventDefault();return}
+  const el=e.target.closest('[data-act]');if(!el||!phone.contains(el)) return;
+  if(openRow&&!el.closest('.tx-acts')&&el.dataset.act!=='tx-edit'){closeRow()}
+  const f=ACT[el.dataset.act];f&&f(el,e);
+});
+phone.addEventListener('pointerdown',e=>{
+  suppress=false;
+  const lp=e.target.closest('[data-lp]');
+  if(lp){lpStart={x:e.clientX,y:e.clientY};clearTimeout(lpT);lpT=setTimeout(()=>{suppress=true;if(navigator.vibrate)navigator.vibrate(12);LP[lp.dataset.lp](lp)},450)}
+  const fr=e.target.closest('.tx-front');
+  if(fr){
+    const row=fr.parentElement;
+    if(openRow&&openRow!==row) closeRow();
+    drag={row,fr,acts:row.querySelector('.tx-acts'),x0:e.clientX,y0:e.clientY,base:openRow===row?-148:0,dx:0,moved:false,id:e.pointerId};
+  }
+});
+window.addEventListener('pointermove',e=>{
+  if(lpStart&&Math.hypot(e.clientX-lpStart.x,e.clientY-lpStart.y)>8){clearTimeout(lpT);lpStart=null}
+  if(!drag) return;
+  const dx=e.clientX-drag.x0,dy=e.clientY-drag.y0;
+  if(!drag.moved){if(Math.abs(dy)>8&&Math.abs(dy)>Math.abs(dx)){drag=null;return}if(Math.abs(dx)<6)return;drag.moved=true;drag.fr.classList.add('drag');drag.acts.classList.add('drag')}
+  const v=Math.max(-168,Math.min(0,drag.base+dx));drag.dx=v;setRow(drag,v);
+});
+window.addEventListener('pointerup',()=>{
+  clearTimeout(lpT);lpStart=null;
+  if(!drag) return;
+  const d=drag;drag=null;
+  d.fr.classList.remove('drag');d.acts.classList.remove('drag');
+  if(!d.moved) return;
+  suppress=true;setTimeout(()=>{suppress=false},0);
+  if(d.dx<-64){setRow(d,-148);openRow=d.row}else{setRow(d,0);if(openRow===d.row)openRow=null}
+});
+window.addEventListener('pointercancel',()=>{clearTimeout(lpT);lpStart=null;if(drag){setRow(drag,drag.base);drag=null}});
+function setRow(d,v){d.fr.style.transform=`translateX(${v}px)`;d.acts.style.clipPath=`inset(0 0 0 ${Math.max(0,148+v)}px)`}
+function closeRow(){if(!openRow) return;const fr=openRow.querySelector('.tx-front'),a=openRow.querySelector('.tx-acts');setRow({fr,acts:a},0);openRow=null}
+
+/* 顶部舞台导航 */
+document.getElementById('nav').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b) return;
+  if(b.dataset.go){const g=b.dataset.go;
+    if(g==='bk'){if(['pending','overlay'].includes(S.tab))go('home');openBk()}
+    else if(g==='quick'){if(['pending','overlay'].includes(S.tab))go('home');S.sheet='quick';S.q='';renderSheet()}
+    else go(g)}
+  if(b.dataset.tool==='thumb'){S.thumb=!S.thumb;b.classList.toggle('on',S.thumb);document.getElementById('thumb').classList.toggle('on',S.thumb)}
+  if(b.dataset.tool==='dark') setDark(!S.dark);
+});
+
+/* ======================= 图标库 ======================= */
+const IG=[
+  ['导航','底栏五槽，选中时双色填充加深',['home','stats','plus','wallet','me'],'plain'],
+  ['功能','页面操作与设置项',['search','scan','inbox','bell','lock','bolt','book','grid','pie','repeat','spark','widget','fx','cloud','export','import','trash','history','info','eye','eyeoff','cal','clip','camera','split','palette','shield','bksp','edit','receipt','swap','undo','tag','filter','moon','sun','arr-out','arr-in','check','close','chev-l','chev-r','chev-d'],'plain'],
+  ['分类 · 支出','磁贴底色取自青→蓝→紫色谱',Object.keys(CATS).filter(k=>CATS[k].t==='out'),'cat'],
+  ['分类 · 收入 / 转账','',Object.keys(CATS).filter(k=>CATS[k].t!=='out'),'cat'],
+  ['账户','按名称自动匹配；不用第三方商标',Object.keys(ACCS),'acc']
+];
+function rIcons(){
+  const q=(document.getElementById('igQ').value||'').trim().toLowerCase();
+  document.getElementById('iconGroups').innerHTML=IG.map(([t,d,keys,kind])=>{
+    const items=keys.map(k=>{
+      let name=k,label=k,inner='';
+      if(kind==='cat'){const c=CATS[k];name=c.i;label=c.n;inner=`<span class="tile" style="--c:${c.c}">${ic(c.i)}</span>`}
+      else if(kind==='acc'){const a=ACCS[k];name=a.i;label=a.n;inner=`<span class="tile" style="--c:${a.c}">${ic(a.i)}</span>`}
+      else inner=`<span class="plainic">${ic(k)}</span>`;
+      if(q&&!(name.includes(q)||label.toLowerCase().includes(q))) return '';
+      return `<button data-copy="${name}">${inner}<span>${kind==='plain'?ZH[k]||k:label}</span><code>i-${name}</code></button>`;
+    }).join('');
+    return items?`<div class="ig-grp"><h4>${t}<em>${d}</em></h4><div class="ig">${items}</div></div>`:'';
+  }).join('')||'<p style="color:var(--ink3);font-size:13px">没有匹配的图标</p>';
+}
+const ZH={home:'首页',stats:'统计',plus:'记一笔',wallet:'资产',me:'我的',search:'搜索',scan:'截图识别',inbox:'待确认',bell:'通知',lock:'资产锁',bolt:'自动记账',book:'记账本',grid:'分类管理',pie:'预算',repeat:'周期记账',spark:'AI 增强',widget:'小组件',fx:'汇率',cloud:'备份',export:'导出',import:'导入',trash:'回收站',history:'历史',info:'关于',eye:'显示金额',eyeoff:'隐藏金额',cal:'日期',clip:'剪贴板',camera:'拍照',split:'子交易',palette:'主题',shield:'安全',bksp:'退格',edit:'编辑',receipt:'账单',swap:'转账',undo:'撤销',tag:'偏好 / 标签',filter:'筛选',moon:'深色',sun:'浅色','arr-out':'支出','arr-in':'收入',check:'确认',close:'关闭','chev-l':'返回','chev-r':'进入','chev-d':'展开'};
+document.getElementById('iconGroups').addEventListener('click',e=>{
+  const b=e.target.closest('[data-copy]');if(!b) return;
+  const k='i-'+b.dataset.copy;
+  try{navigator.clipboard.writeText(k).then(()=>ptoast('已复制 '+k),()=>ptoast(k))}catch(_){ptoast(k)}
+});
+document.getElementById('igQ').addEventListener('input',rIcons);
+document.getElementById('duoSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  document.documentElement.style.setProperty('--duo',b.dataset.duo);
+  document.querySelectorAll('#duoSeg button').forEach(x=>x.classList.toggle('on',x===b))});
+document.getElementById('swR').addEventListener('input',e=>document.documentElement.style.setProperty('--sw',e.target.value));
+document.getElementById('szR').addEventListener('input',e=>document.getElementById('iconSec').style.setProperty('--igs',e.target.value+'px'));
+
+/* 色彩令牌 */
+document.getElementById('swatches').innerHTML=[
+  ['青 Teal','#159D98','品牌起点 · 收入 · 选中'],['海蓝 Sea','#1C93B5','分类辅助'],['蓝 Blue','#3A84B5','转账 · 渐变中点'],
+  ['靛 Indigo','#5468D4','分类辅助'],['紫 Purple','#6D55D9','品牌终点 · 底栏选中'],['紫罗兰 Violet','#8A4FCB','分类辅助'],
+  ['品牌渐变','linear-gradient(135deg,#159D98,#3A84B5 52%,#6D55D9)','主按钮 · hero · 记一笔'],
+  ['墨 Ink','#171B22','正文 · 支出金额'],['次文字','#5B6472','副标题'],['弱文字','#99A1AD','时间 · 提示'],
+  ['页面底','#F2F5F6','浅色背景'],['卡片','#FFFFFF','列表 / 卡片'],['警示','#E0484D','删除 · 负债'],['深色底','#0F1216','深色背景']
+].map(([n,v,d])=>`<div class="swatch"><i style="background:${v}"></i><div><b>${n}</b><code>${v.startsWith('linear')?'135° 青→蓝→紫':v}</code><span style="color:var(--ink3)">${d}</span></div></div>`).join('');
+
+/* 桌面键盘直接输金额 */
+document.addEventListener('keydown',e=>{
+  if(S.sheet!=='bk'||e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA') return;
+  const m={Backspace:'bs','+':'+','-':'-','.':'.'};
+  if(/^[0-9]$/.test(e.key)) keyIn(e.key);
+  else if(m[e.key]) keyIn(m[e.key]);
+  else if(e.key==='Enter') saveBk(e.shiftKey);
+  else if(e.key==='Escape') closeSheet();
+  else return;
+  e.preventDefault();
+});
+
+/* 窄屏等比缩放手机 */
+function fitPhone(){const w=window.innerWidth;phone.style.zoom=w<414?((w-24)/390).toFixed(3):''}
+window.addEventListener('resize',fitPhone);fitPhone();
+
+/* 时钟 */
+function tick(){document.getElementById('clock').textContent=now()}
+tick();setInterval(tick,30000);
+
+render();renderSheet();rIcons();
+</script>
+</body>
+</html>

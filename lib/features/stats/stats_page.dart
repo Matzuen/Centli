@@ -21,6 +21,42 @@ final statsRangeProvider = StateProvider<DateRangeWindow>((ref) {
 /// 环形图分段：支出 / 收入 / 全部。
 enum StatsBreakdownKind { expense, income, all }
 
+/// 分类合计。[flow] 为 `in` / `out`，全部视图里用来区分方向。
+typedef _CatTotal = ({
+  String categoryId,
+  String name,
+  int totalMinor,
+  String flow,
+});
+
+/// 环形图中心。支出 / 收入是该方向合计；全部是结余（收入 − 支出）。
+@visibleForTesting
+({int minor, String label}) statsDonutCenter({
+  required StatsBreakdownKind kind,
+  required int incomeMinor,
+  required int expenseMinor,
+}) {
+  return switch (kind) {
+    StatsBreakdownKind.expense => (minor: expenseMinor, label: '支出'),
+    StatsBreakdownKind.income => (minor: incomeMinor, label: '收入'),
+    StatsBreakdownKind.all => (
+        minor: incomeMinor - expenseMinor,
+        label: '结余',
+      ),
+  };
+}
+
+_CatTotal _tagCat(
+  ({String categoryId, String name, int totalMinor}) row,
+  String flow,
+) =>
+    (
+      categoryId: row.categoryId,
+      name: row.name,
+      totalMinor: row.totalMinor,
+      flow: flow,
+    );
+
 final statsBreakdownKindProvider =
     StateProvider<StatsBreakdownKind>((ref) => StatsBreakdownKind.expense);
 
@@ -29,8 +65,6 @@ enum StatsRangeMode { month, year, custom }
 
 final statsRangeModeProvider =
     StateProvider<StatsRangeMode>((ref) => StatsRangeMode.month);
-
-typedef _CatTotal = ({String categoryId, String name, int totalMinor});
 
 final _statsTotalsProvider = FutureProvider.family<
     StatsTotals,
@@ -68,15 +102,20 @@ final _statsBreakdownProvider = FutureProvider.family<
       args.endMs,
       args.base,
     );
-    return [...both.expenses, ...both.incomes];
+    return [
+      ...both.expenses.map((row) => _tagCat(row, 'out')),
+      ...both.incomes.map((row) => _tagCat(row, 'in')),
+    ];
   }
-  return db.categoryBreakdownInBase(
+  final flow = args.kind == StatsBreakdownKind.income ? 'in' : 'out';
+  final rows = await db.categoryBreakdownInBase(
     args.ledgerId,
     args.startMs,
     args.endMs,
-    kind: args.kind == StatsBreakdownKind.income ? 'in' : 'out',
+    kind: flow,
     baseCurrency: args.base,
   );
+  return [for (final row in rows) _tagCat(row, flow)];
 });
 
 final _statsAccountsProvider = FutureProvider.family<
@@ -262,7 +301,7 @@ class StatsPage extends ConsumerWidget {
                     context,
                     ledgerId: ledgerId,
                     item: item,
-                    kind: kind == StatsBreakdownKind.income ? 'in' : 'out',
+                    kind: item.flow,
                     range: range,
                   ),
                 ),
@@ -281,7 +320,7 @@ class StatsPage extends ConsumerWidget {
   void _openDrill(
     BuildContext context, {
     required String ledgerId,
-    required ({String categoryId, String name, int totalMinor}) item,
+    required _CatTotal item,
     required String kind,
     required DateRangeWindow range,
   }) {
@@ -449,13 +488,11 @@ class _BreakdownCard extends StatelessWidget {
   });
 
   final StatsBreakdownKind kind;
-  final AsyncValue<List<({String categoryId, String name, int totalMinor})>>
-      items;
+  final AsyncValue<List<_CatTotal>> items;
   final String base;
   final bool hide;
   final ValueChanged<StatsBreakdownKind> onKindChanged;
-  final ValueChanged<({String categoryId, String name, int totalMinor})>
-      onTapItem;
+  final ValueChanged<_CatTotal> onTapItem;
 
   @override
   Widget build(BuildContext context) {
@@ -497,16 +534,38 @@ class _BreakdownCard extends StatelessWidget {
                   ),
                 );
               }
-              final total = list.fold<int>(0, (a, b) => a + b.totalMinor);
+              var income = 0;
+              var expense = 0;
+              for (final item in list) {
+                if (item.flow == 'in') {
+                  income += item.totalMinor;
+                } else {
+                  expense += item.totalMinor;
+                }
+              }
+              // 扇区占比仍按各段金额占整环的比例。全部的中心是结余，
+              // 不能把收入和支出加在一起当成合计。
+              final ring = income + expense;
+              final center = statsDonutCenter(
+                kind: kind,
+                incomeMinor: income,
+                expenseMinor: expense,
+              );
               final colors = _categoryColors(scheme, list.length);
+              final centerColor = kind == StatsBreakdownKind.all
+                  ? (center.minor >= 0
+                      ? CentliTheme.incomeGreen
+                      : CentliTheme.expenseRed)
+                  : null;
               return _BreakdownChart(
                 items: list,
-                total: total,
+                total: ring,
                 colors: colors,
                 base: base,
                 hide: hide,
-                centerLabel: _kindLabel(kind),
-                centerValue: formatMinor(base, total, hide: hide),
+                centerLabel: center.label,
+                centerValue: formatMinor(base, center.minor, hide: hide),
+                centerColor: centerColor,
                 onTapItem: onTapItem,
               );
             },
@@ -533,11 +592,11 @@ class _LegendList extends StatelessWidget {
     required this.onTap,
   });
 
-  final List<({String categoryId, String name, int totalMinor})> items;
+  final List<_CatTotal> items;
   final List<Color> colors;
   final String base;
   final bool hide;
-  final ValueChanged<({String categoryId, String name, int totalMinor})> onTap;
+  final ValueChanged<_CatTotal> onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -945,18 +1004,19 @@ class _BreakdownChart extends StatefulWidget {
     required this.hide,
     required this.centerLabel,
     required this.centerValue,
+    required this.centerColor,
     required this.onTapItem,
   });
 
-  final List<({String categoryId, String name, int totalMinor})> items;
+  final List<_CatTotal> items;
   final int total;
   final List<Color> colors;
   final String base;
   final bool hide;
   final String centerLabel;
   final String centerValue;
-  final ValueChanged<({String categoryId, String name, int totalMinor})>
-      onTapItem;
+  final Color? centerColor;
+  final ValueChanged<_CatTotal> onTapItem;
 
   @override
   State<_BreakdownChart> createState() => _BreakdownChartState();
@@ -987,6 +1047,7 @@ class _BreakdownChartState extends State<_BreakdownChart> {
                   items: widget.items,
                   centerLabel: widget.centerLabel,
                   centerValue: widget.centerValue,
+                  centerColor: widget.centerColor,
                   colors: widget.colors,
                   onTouch: _setTouched,
                 ),
@@ -1022,7 +1083,7 @@ class _BreakdownChartState extends State<_BreakdownChart> {
     );
   }
 
-  String _sliceTip(({String categoryId, String name, int totalMinor}) it) {
+  String _sliceTip(_CatTotal it) {
     final pct =
         widget.total > 0 ? (it.totalMinor * 100 / widget.total) : 0.0;
     return '${it.name}  ${formatMinor(widget.base, it.totalMinor, hide: widget.hide)}'
@@ -1059,20 +1120,23 @@ class _PieSliceTooltip extends StatelessWidget {
   }
 }
 
-/// 环形图：中间显示合计。按住扇区回调索引，松开传 null。
+/// 环形图。支出 / 收入中间是该方向合计；全部中间是结余。
+/// 按住扇区回调索引，松开传 null。
 class _CategoryDonutChart extends StatelessWidget {
   const _CategoryDonutChart({
     required this.items,
     required this.colors,
     required this.centerLabel,
     required this.centerValue,
+    required this.centerColor,
     required this.onTouch,
   });
 
-  final List<({String categoryId, String name, int totalMinor})> items;
+  final List<_CatTotal> items;
   final List<Color> colors;
   final String centerLabel;
   final String centerValue;
+  final Color? centerColor;
   final ValueChanged<int?> onTouch;
 
   @override
@@ -1127,6 +1191,7 @@ class _CategoryDonutChart extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.titleSmall?.copyWith(
                   fontWeight: FontWeight.w700,
+                  color: centerColor,
                 ),
               ),
               Text(

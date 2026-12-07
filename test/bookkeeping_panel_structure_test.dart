@@ -16,14 +16,12 @@ void main() {
     late String src;
 
     setUpAll(() {
-      src = File('lib/features/ledger/bookkeeping_sheet.dart').readAsStringSync();
+      src = File('lib/features/ledger/bookkeeping_sheet.dart')
+          .readAsStringSync();
     });
 
     test('no title Text in build UI', () {
-      expect(
-        RegExp(r"Text\(\s*'记一笔").hasMatch(src),
-        isFalse,
-      );
+      expect(RegExp(r"Text\(\s*'记一笔").hasMatch(src), isFalse);
       expect(src.contains("记一笔 ·"), isFalse);
     });
 
@@ -104,41 +102,49 @@ void main() {
           overrides: [databaseProvider.overrideWithValue(db)],
           child: MaterialApp(
             theme: CentliTheme.light(),
-            home: const Scaffold(body: BookkeepingSheet()),
+            home: const Scaffold(
+              // The sheet route handles IME insets itself.
+              resizeToAvoidBottomInset: false,
+              body: BookkeepingSheet(),
+            ),
           ),
         ),
       );
       await tester.pumpAndSettle();
     }
 
-    testWidgets('type switcher has 3 segs above amount; switches category kind',
-        (tester) async {
-      await pumpPanel(tester);
+    testWidgets(
+      'type switcher has 3 segs above amount; switches category kind',
+      (tester) async {
+        await pumpPanel(tester);
 
-      expect(find.byKey(const Key('bk_type_switcher')), findsOneWidget);
-      expect(find.byKey(const Key('bk_type_seg_out')), findsOneWidget);
-      expect(find.byKey(const Key('bk_type_seg_in')), findsOneWidget);
-      expect(find.byKey(const Key('bk_type_seg_transfer')), findsOneWidget);
-      expect(find.byKey(const Key('bk_type_seg_refund')), findsNothing);
+        expect(find.byKey(const Key('bk_type_switcher')), findsOneWidget);
+        expect(find.byKey(const Key('bk_type_seg_out')), findsOneWidget);
+        expect(find.byKey(const Key('bk_type_seg_in')), findsOneWidget);
+        expect(find.byKey(const Key('bk_type_seg_transfer')), findsOneWidget);
+        expect(find.byKey(const Key('bk_type_seg_refund')), findsNothing);
 
-      final switcherTop =
-          tester.getTopLeft(find.byKey(const Key('bk_type_switcher'))).dy;
-      final amountTop = tester.getTopLeft(find.textContaining('CNY')).dy;
-      expect(switcherTop < amountTop, isTrue);
+        final switcherTop = tester
+            .getTopLeft(find.byKey(const Key('bk_type_switcher')))
+            .dy;
+        final amountTop = tester.getTopLeft(find.textContaining('CNY')).dy;
+        expect(switcherTop < amountTop, isTrue);
 
-      expect(find.text('CNY'), findsOneWidget);
+        expect(find.text('CNY'), findsOneWidget);
 
-      await tester.tap(find.byKey(const Key('bk_type_seg_in')));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('收入'), findsWidgets);
+        await tester.tap(find.byKey(const Key('bk_type_seg_in')));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('收入'), findsWidgets);
 
-      final chipsH =
-          tester.getSize(find.byKey(const Key('bk_chips_row'))).height;
-      expect(chipsH, lessThan(50));
+        final chipsH = tester
+            .getSize(find.byKey(const Key('bk_chips_row')))
+            .height;
+        expect(chipsH, lessThan(50));
 
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump(const Duration(milliseconds: 50));
-    });
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(milliseconds: 50));
+      },
+    );
 
     testWidgets('member chip not shown', (tester) async {
       await pumpPanel(tester);
@@ -161,5 +167,28 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(milliseconds: 50));
     });
+
+    testWidgets(
+      'keyboard replaces the custom keypad with an accessible save action',
+      (tester) async {
+        await pumpPanel(tester);
+        tester.view.physicalSize = const Size(320 * 3, 560 * 3);
+        tester.view.viewInsets = const FakeViewPadding(bottom: 280 * 3);
+        addTearDown(tester.view.resetViewInsets);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.byKey(const Key('bk_keypad')), findsNothing);
+        final save = find.byKey(const Key('bk_ime_save'));
+        expect(save.hitTestable(), findsOneWidget);
+        expect(tester.getRect(save).bottom, lessThanOrEqualTo(280));
+
+        tester.view.resetViewInsets();
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('bk_keypad')), findsOneWidget);
+        expect(save, findsNothing);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(milliseconds: 50));
+      },
+    );
   });
 }

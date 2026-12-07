@@ -44,18 +44,18 @@ void main() {
     final types = await db.loadAssetTypes(ledger.id);
     AssetType byName(String n) => types.firstWhere((t) => t.name == n);
     Account acc(String id, String name, String type) => Account(
-          id: id,
-          ledgerId: ledger.id,
-          name: name,
-          currency: 'CNY',
-          type: type,
-          icon: null,
-          openingBalanceMinor: 0,
-          sortOrder: 0,
-          archived: 0,
-          createdAt: 0,
-          updatedAt: 0,
-        );
+      id: id,
+      ledgerId: ledger.id,
+      name: name,
+      currency: 'CNY',
+      type: type,
+      icon: null,
+      openingBalanceMinor: 0,
+      sortOrder: 0,
+      archived: 0,
+      createdAt: 0,
+      updatedAt: 0,
+    );
     final accounts = [
       acc('a1', '现金', byName('现金').id),
       acc('a2', '农业银行', byName('银行卡').id),
@@ -81,6 +81,38 @@ void main() {
     expect(cash.pct, '88.5%');
   });
 
+  testWidgets('title and archive tabs stay put while the list scrolls', (
+    tester,
+  ) async {
+    final db = CentliDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    await db.seedDefaults();
+    tester.view.physicalSize = const Size(360 * 3, 640 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(app(db));
+    for (var i = 0; i < 14; i++) {
+      await tester.pump(const Duration(milliseconds: 60));
+    }
+
+    final header = find.byKey(const Key('assets_pinned_header'));
+    expect(header, findsOneWidget);
+    final headerY = tester.getTopLeft(header).dy;
+    final net = find.text('净资产');
+    expect(net, findsOneWidget);
+    final netBefore = tester.getTopLeft(net).dy;
+
+    await tester.drag(net, const Offset(0, -280));
+    await tester.pump();
+
+    expect(tester.getTopLeft(header).dy, headerY);
+    expect(find.text('使用中'), findsOneWidget);
+    expect(find.text('已归档'), findsOneWidget);
+    expect(tester.getTopLeft(net).dy, lessThan(netBefore - 40));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('legend shows only the percent', (tester) async {
     final db = CentliDatabase.forTesting(NativeDatabase.memory());
     addTearDown(db.close);
@@ -97,7 +129,8 @@ void main() {
     expect(pcts, isNotEmpty);
     final box = tester.getRect(legend);
     final textFinder = find.descendant(of: legend, matching: find.byType(Text));
-    final contentMid = (tester.getTopLeft(textFinder.first).dy +
+    final contentMid =
+        (tester.getTopLeft(textFinder.first).dy +
             tester.getBottomLeft(textFinder.last).dy) /
         2;
     expect((contentMid - box.center.dy).abs(), lessThan(24));
@@ -109,8 +142,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('pie slice tooltip shows while pressed and hides on release',
-      (tester) async {
+  testWidgets('pie slice tooltip shows while pressed and hides on release', (
+    tester,
+  ) async {
     final db = CentliDatabase.forTesting(NativeDatabase.memory());
     addTearDown(db.close);
     await db.seedDefaults();
@@ -144,8 +178,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('account rows have no chevron and amounts sit at the edge',
-      (tester) async {
+  testWidgets('account rows have no chevron and amounts sit at the edge', (
+    tester,
+  ) async {
     final db = CentliDatabase.forTesting(NativeDatabase.memory());
     addTearDown(db.close);
     await db.seedDefaults();
@@ -154,7 +189,10 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(ListTile),
-        matching: find.byWidgetPredicate((w) => w is CentliChromeIcon && w.icon == CentliChromeIconData.chevRight),
+        matching: find.byWidgetPredicate(
+          (w) =>
+              w is CentliChromeIcon && w.icon == CentliChromeIconData.chevRight,
+        ),
       ),
       findsNothing,
     );

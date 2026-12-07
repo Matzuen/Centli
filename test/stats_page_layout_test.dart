@@ -92,6 +92,32 @@ void main() {
     expect(text.contains('—'), isTrue);
   });
 
+  testWidgets('全部 center shows net, not income plus expense', (tester) async {
+    container.read(statsBreakdownKindProvider.notifier).state =
+        StatsBreakdownKind.all;
+    await pump(tester);
+    final donut = find
+        .ancestor(
+          of: find.byType(PieChart).first,
+          matching: find.byType(Stack),
+        )
+        .first;
+    expect(
+      find.descendant(of: donut, matching: find.text('结余')),
+      findsOneWidget,
+    );
+    final net = find.descendant(
+      of: donut,
+      matching: find.textContaining('75.00'),
+    );
+    expect(net, findsOneWidget);
+    expect(
+      tester.widget<Text>(net).style?.color,
+      CentliTheme.incomeGreen,
+    );
+    expect(find.textContaining('125.00'), findsNothing);
+  });
+
   testWidgets('breakdown card has 支出/收入/全部 and a legend', (tester) async {
     await pump(tester);
     expect(find.text('支出'), findsWidgets);

@@ -38,10 +38,7 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: MaterialApp(
-          theme: CentliTheme.light(),
-          home: const HomePage(),
-        ),
+        child: MaterialApp(theme: CentliTheme.light(), home: const HomePage()),
       ),
     );
     for (var i = 0; i < 16; i++) {
@@ -50,7 +47,10 @@ void main() {
   }
 
   List<double> cardGaps(WidgetTester tester) {
-    final cards = find.byType(CentliSoftCard);
+    final cards = find.byWidgetPredicate(
+      (widget) =>
+          widget is CentliSoftCard || widget.key == const Key('home_hero_card'),
+    );
     final count = tester.widgetList(cards).length;
     final gaps = <double>[];
     for (var i = 1; i < count; i++) {
@@ -62,8 +62,9 @@ void main() {
     return gaps;
   }
 
-  testWidgets('cards are evenly spaced when there is nothing pending',
-      (tester) async {
+  testWidgets('cards are evenly spaced when there is nothing pending', (
+    tester,
+  ) async {
     await pumpHome(tester);
     final gaps = cardGaps(tester);
     expect(gaps.length, greaterThanOrEqualTo(2), reason: 'need 3+ cards');
@@ -72,8 +73,9 @@ void main() {
     }
   });
 
-  testWidgets('a pending item does not change the surrounding rhythm',
-      (tester) async {
+  testWidgets('a pending item does not change the surrounding rhythm', (
+    tester,
+  ) async {
     final ledger = await (db.select(db.ledgers)..limit(1)).getSingle();
     await db.ingestParsedNotification(
       ledgerId: ledger.id,
@@ -97,8 +99,9 @@ void main() {
     expect(find.byKey(const Key('home_pending_carousel')), findsOneWidget);
   });
 
-  testWidgets('parse-failed captures show banner but not the carousel',
-      (tester) async {
+  testWidgets('parse-failed captures show banner but not the carousel', (
+    tester,
+  ) async {
     final ledger = await (db.select(db.ledgers)..limit(1)).getSingle();
     await db.ingestParsedNotification(
       ledgerId: ledger.id,
@@ -116,8 +119,9 @@ void main() {
     expect(find.textContaining('解析失败'), findsWidgets);
   });
 
-  testWidgets('ok pending and parse-failed coexist without mixing slides',
-      (tester) async {
+  testWidgets('ok pending and parse-failed coexist without mixing slides', (
+    tester,
+  ) async {
     final ledger = await (db.select(db.ledgers)..limit(1)).getSingle();
     await db.ingestParsedNotification(
       ledgerId: ledger.id,
@@ -146,8 +150,9 @@ void main() {
     expect(find.textContaining('1 条解析失败'), findsOneWidget);
   });
 
-  testWidgets('monthly total budget appears on the overview card',
-      (tester) async {
+  testWidgets('monthly total budget appears on the overview card', (
+    tester,
+  ) async {
     final ledger = await (db.select(db.ledgers)..limit(1)).getSingle();
     await db.upsertBudget(
       ledgerId: ledger.id,

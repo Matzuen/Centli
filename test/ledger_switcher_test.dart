@@ -25,10 +25,7 @@ void main() {
     late Ledger travel;
     await tester.runAsync(() async {
       await db.seedDefaults();
-      travel = await db.createLedgerWithDefaults(
-        name: '旅行',
-        switchTo: false,
-      );
+      travel = await db.createLedgerWithDefaults(name: '旅行', switchTo: false);
     });
 
     await tester.pumpWidget(
@@ -53,7 +50,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('旅行'), findsOneWidget);
-    expect(find.text('管理记账本'), findsOneWidget);
+    expect(find.text('管理记账本'), findsNothing);
 
     await tester.tap(find.text('旅行'));
     await tester.pump(const Duration(milliseconds: 300));

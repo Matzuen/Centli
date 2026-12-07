@@ -152,6 +152,92 @@ class _AssetQuickActions extends StatelessWidget {
 class _AssetsPageState extends ConsumerState<AssetsPage> {
   bool _showArchived = false;
 
+  /// 标题、账本和「使用中 / 已归档」钉在滚动区外，下滑时留在原地。
+  Widget _pinnedHeader({required Ledger ledger, required String base}) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      key: const Key('assets_pinned_header'),
+      padding: const EdgeInsets.fromLTRB(
+        CentliSpacing.pageH,
+        CentliSpacing.pageTop,
+        CentliSpacing.pageH,
+        0,
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Text(
+                '资产',
+                style: Theme.of(context).textTheme.headlineSmall
+                    ?.copyWith(fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: CentliLedgerSwitcher.pill(),
+                ),
+              ),
+              if (!_showArchived) ...[
+                IconButton(
+                  tooltip: '截图识别资产',
+                  onPressed: () async {
+                    await importAssetBalancesFromScreenshot(
+                      context,
+                      ref,
+                      ledgerId: ledger.id,
+                      baseCurrency: base,
+                    );
+                  },
+                  icon: const CentliChromeIcon(CentliChromeIconData.scan),
+                ),
+                IconButton(
+                  tooltip: '资产分类',
+                  onPressed: () => context.push('/assets/types'),
+                  icon: const CentliChromeIcon(CentliChromeIconData.grid),
+                ),
+                IconButton(
+                  tooltip: '添加账户',
+                  onPressed: () async {
+                    await showAccountEditor(context, ref, ledgerId: ledger.id);
+                  },
+                  icon: const CentliChromeIcon(CentliChromeIconData.plus),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: CentliSpacing.item),
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainerHighest.withValues(alpha: 0.55),
+              borderRadius: BorderRadius.circular(22),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _Seg(
+                    label: '使用中',
+                    selected: !_showArchived,
+                    onTap: () => setState(() => _showArchived = false),
+                  ),
+                ),
+                Expanded(
+                  child: _Seg(
+                    label: '已归档',
+                    selected: _showArchived,
+                    onTap: () => setState(() => _showArchived = true),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final ledgerAsync = ref.watch(currentLedgerProvider);
@@ -176,282 +262,233 @@ class _AssetsPageState extends ConsumerState<AssetsPage> {
                 : activeAccountsAsync;
             final balancesAsync = ref.watch(_balancesProvider(ledgerId));
             final typesAsync = ref.watch(_assetTypesProvider(ledgerId));
-            return accountsAsync.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => CentliErrorState(error: e, compact: true),
-              data: (accounts) {
-                final balances = balancesAsync.valueOrNull ?? {};
-                final nwArgs = (ledgerId: ledgerId, base: base);
-                // Always show net-worth card (active accounts); avoid empty gap in archive tab.
-                final netWorthAsync = ref.watch(_netWorthBaseProvider(nwArgs));
-                final cardAccounts =
-                    activeAccountsAsync.valueOrNull ?? const <Account>[];
+            return Column(
+              children: [
+                _pinnedHeader(ledger: ledger, base: base),
+                Expanded(
+                  child: accountsAsync.when(
+                    loading: () =>
+                        const Center(child: CircularProgressIndicator()),
+                    error: (e, _) => CentliErrorState(error: e, compact: true),
+                    data: (accounts) {
+                      final balances = balancesAsync.valueOrNull ?? {};
+                      final nwArgs = (ledgerId: ledgerId, base: base);
+                      // Always show net-worth card (active accounts); avoid empty gap in archive tab.
+                      final netWorthAsync = ref.watch(
+                        _netWorthBaseProvider(nwArgs),
+                      );
+                      final cardAccounts =
+                          activeAccountsAsync.valueOrNull ?? const <Account>[];
 
-                return ListView(
-                  padding: CentliSpacing.pagePaddingNav,
-                  children: [
-                    Row(
-                      children: [
-                        Text(
-                          '资产',
-                          style: Theme.of(context).textTheme.headlineSmall
-                              ?.copyWith(fontWeight: FontWeight.w800),
+                      return ListView(
+                        padding: const EdgeInsets.fromLTRB(
+                          CentliSpacing.pageH,
+                          CentliSpacing.section,
+                          CentliSpacing.pageH,
+                          CentliSpacing.pageBottomNav,
                         ),
-                        const SizedBox(width: 10),
-                        const Expanded(
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: CentliLedgerSwitcher.pill(),
-                          ),
-                        ),
-                        if (!_showArchived) ...[
-                          IconButton(
-                            tooltip: '截图识别资产',
-                            onPressed: () async {
-                              await importAssetBalancesFromScreenshot(
-                                context,
-                                ref,
-                                ledgerId: ledger.id,
-                                baseCurrency: base,
-                              );
-                            },
-                            icon: const CentliChromeIcon(
-                              CentliChromeIconData.scan,
-                            ),
-                          ),
-                          IconButton(
-                            tooltip: '资产分类',
-                            onPressed: () => context.push('/assets/types'),
-                            icon: const CentliChromeIcon(
-                              CentliChromeIconData.grid,
-                            ),
-                          ),
-                          IconButton(
-                            tooltip: '添加账户',
-                            onPressed: () async {
-                              await showAccountEditor(
-                                context,
-                                ref,
-                                ledgerId: ledger.id,
-                              );
-                            },
-                            icon: const CentliChromeIcon(
-                              CentliChromeIconData.plus,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                    const SizedBox(height: CentliSpacing.item),
-                    Container(
-                      padding: const EdgeInsets.all(4),
-                      decoration: BoxDecoration(
-                        color: scheme.surfaceContainerHighest.withValues(
-                          alpha: 0.55,
-                        ),
-                        borderRadius: BorderRadius.circular(22),
-                      ),
-                      child: Row(
                         children: [
-                          Expanded(
-                            child: _Seg(
-                              label: '使用中',
-                              selected: !_showArchived,
-                              onTap: () =>
-                                  setState(() => _showArchived = false),
+                          netWorthAsync.when(
+                            loading: () => const CentliSoftCard(
+                              padding: EdgeInsets.all(CentliSpacing.cardPad),
+                              child: Center(child: CircularProgressIndicator()),
                             ),
-                          ),
-                          Expanded(
-                            child: _Seg(
-                              label: '已归档',
-                              selected: _showArchived,
-                              onTap: () => setState(() => _showArchived = true),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: CentliSpacing.section),
-                    netWorthAsync.when(
-                      loading: () => const CentliSoftCard(
-                        padding: EdgeInsets.all(CentliSpacing.cardPad),
-                        child: Center(child: CircularProgressIndicator()),
-                      ),
-                      error: (e, _) =>
-                          CentliErrorState(error: e, compact: true),
-                      data: (nw) {
-                        final net = nw.totalMinor;
-                        final book = ref.watch(fxBookProvider).valueOrNull;
-                        final day = FxBook.todayLocal();
-                        final split = book == null
-                            ? null
-                            : assetLiabilityInBase(
-                                accounts: [
-                                  for (final a in cardAccounts)
-                                    (
-                                      currency: a.currency,
-                                      balanceMinor:
-                                          balances[a.id] ??
-                                          a.openingBalanceMinor,
-                                    ),
-                                ],
+                            error: (e, _) =>
+                                CentliErrorState(error: e, compact: true),
+                            data: (nw) {
+                              final net = nw.totalMinor;
+                              final book = ref
+                                  .watch(fxBookProvider)
+                                  .valueOrNull;
+                              final day = FxBook.todayLocal();
+                              final split = book == null
+                                  ? null
+                                  : assetLiabilityInBase(
+                                      accounts: [
+                                        for (final a in cardAccounts)
+                                          (
+                                            currency: a.currency,
+                                            balanceMinor:
+                                                balances[a.id] ??
+                                                a.openingBalanceMinor,
+                                          ),
+                                      ],
+                                      book: book,
+                                      baseCurrency: base,
+                                      onDay: day,
+                                    );
+                              final assetSum = split?.assetMinor ?? 0;
+                              final liabilitySum = split?.liabilityMinor ?? 0;
+                              // 资产分析按**资产账户类型**汇总（银行 / 线上 / 信用卡 …），
+                              // 金额折算成本位币；负余额的资产账户类型也计入，占比带负号。
+                              final typeSlices = assetTypeSlices(
+                                accounts: cardAccounts,
+                                balances: balances,
+                                types:
+                                    typesAsync.valueOrNull ??
+                                    const <AssetType>[],
                                 book: book,
                                 baseCurrency: base,
                                 onDay: day,
                               );
-                        final assetSum = split?.assetMinor ?? 0;
-                        final liabilitySum = split?.liabilityMinor ?? 0;
-                        // 资产分析按**资产账户类型**汇总（银行 / 线上 / 信用卡 …），
-                        // 金额折算成本位币；负余额的资产账户类型也计入，占比带负号。
-                        final typeSlices = assetTypeSlices(
-                          accounts: cardAccounts,
-                          balances: balances,
-                          types: typesAsync.valueOrNull ?? const <AssetType>[],
-                          book: book,
-                          baseCurrency: base,
-                          onDay: day,
-                        );
-                        final unconverted = nw.unconvertedByCcy;
-                        final unconvertedHint = unconverted.isEmpty
-                            ? null
-                            : '未折算：${unconverted.entries.map((e) => '${e.key} ${formatMinor(e.key, e.value, hide: hide)}').join('、')}';
-                        return Column(
-                          children: [
-                            CentliSoftCard(
-                              padding: const EdgeInsets.fromLTRB(
-                                18,
-                                16,
-                                18,
-                                16,
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                              final unconverted = nw.unconvertedByCcy;
+                              final unconvertedHint = unconverted.isEmpty
+                                  ? null
+                                  : '未折算：${unconverted.entries.map((e) => '${e.key} ${formatMinor(e.key, e.value, hide: hide)}').join('、')}';
+                              return Column(
                                 children: [
-                                  Text(
-                                    '净资产',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .labelMedium
-                                        ?.copyWith(
-                                          color: scheme.onSurfaceVariant,
+                                  CentliSoftCard(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      18,
+                                      16,
+                                      18,
+                                      16,
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          '净资产',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .labelMedium
+                                              ?.copyWith(
+                                                color: scheme.onSurfaceVariant,
+                                              ),
                                         ),
+                                        const SizedBox(
+                                          height: CentliSpacing.dense,
+                                        ),
+                                        Text(
+                                          formatMinor(base, net, hide: hide),
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .headlineMedium
+                                              ?.copyWith(
+                                                fontWeight: FontWeight.w800,
+                                              ),
+                                        ),
+                                        const SizedBox(
+                                          height: CentliSpacing.section,
+                                        ),
+                                        _AssetLiabilityLine(
+                                          assets:
+                                              '总资产  ${formatMinor(base, assetSum, hide: hide)}',
+                                          liabilities:
+                                              '总负债  ${formatMinor(base, liabilitySum, hide: hide)}',
+                                        ),
+                                        if (unconvertedHint != null) ...[
+                                          const SizedBox(
+                                            height: CentliSpacing.item,
+                                          ),
+                                          Text(
+                                            unconvertedHint,
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              color: scheme.onSurfaceVariant,
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
                                   ),
-                                  const SizedBox(height: CentliSpacing.dense),
-                                  Text(
-                                    formatMinor(base, net, hide: hide),
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .headlineMedium
-                                        ?.copyWith(fontWeight: FontWeight.w800),
-                                  ),
-                                  const SizedBox(height: CentliSpacing.section),
-                                  _AssetLiabilityLine(
-                                    assets:
-                                        '总资产  ${formatMinor(base, assetSum, hide: hide)}',
-                                    liabilities:
-                                        '总负债  ${formatMinor(base, liabilitySum, hide: hide)}',
-                                  ),
-                                  if (unconvertedHint != null) ...[
+                                  if (!_showArchived &&
+                                      cardAccounts.isNotEmpty) ...[
                                     const SizedBox(height: CentliSpacing.item),
-                                    Text(
-                                      unconvertedHint,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: scheme.onSurfaceVariant,
+                                    _AssetQuickActions(
+                                      onTransfer: () => showBookkeepingSheet(
+                                        context,
+                                        initialType: 'transfer',
+                                      ),
+                                      onRecordBalance: () => _recordBalance(
+                                        ledgerId: ledgerId,
+                                        accounts: cardAccounts,
+                                        types:
+                                            typesAsync.valueOrNull ??
+                                            const <AssetType>[],
+                                      ),
+                                      onAdd: () => showAccountEditor(
+                                        context,
+                                        ref,
+                                        ledgerId: ledgerId,
                                       ),
                                     ),
                                   ],
+                                  const SizedBox(height: CentliSpacing.section),
+                                  if (typeSlices.isNotEmpty)
+                                    _AssetAnalysisCard(
+                                      key: const Key('assets_analysis_card'),
+                                      slices: typeSlices,
+                                      base: base,
+                                      hide: hide,
+                                    ),
                                 ],
+                              );
+                            },
+                          ),
+                          if (accounts.isEmpty)
+                            CentliSoftCard(
+                              child: CentliEmptyState(
+                                chromeIcon: _showArchived
+                                    ? CentliChromeIconData.inbox
+                                    : CentliChromeIconData.wallet,
+                                title: _showArchived ? '暂无已归档资产账户' : '暂无资产账户',
+                                message: _showArchived
+                                    ? '归档资产账户不计入总资产，可在详情中恢复。'
+                                    : '先新建现金 / 银行卡 / 电子钱包等资产账户，'
+                                          '再去记收支会更清楚。也可点右上角「截图识别资产」。',
+                                padding: const EdgeInsets.all(
+                                  CentliSpacing.cardPad,
+                                ),
+                                action: _showArchived
+                                    ? null
+                                    : FilledButton.tonalIcon(
+                                        key: const Key('assets_add_first'),
+                                        onPressed: () async {
+                                          await showAccountEditor(
+                                            context,
+                                            ref,
+                                            ledgerId: ledger.id,
+                                          );
+                                        },
+                                        icon: const CentliChromeIcon(
+                                          CentliChromeIconData.plus,
+                                          size: 18,
+                                        ),
+                                        label: const Text('添加账户'),
+                                      ),
                               ),
-                            ),
-                            if (!_showArchived && cardAccounts.isNotEmpty) ...[
-                              const SizedBox(height: CentliSpacing.item),
-                              _AssetQuickActions(
-                                onTransfer: () => showBookkeepingSheet(
-                                  context,
-                                  initialType: 'transfer',
-                                ),
-                                onRecordBalance: () => _recordBalance(
-                                  ledgerId: ledgerId,
-                                  accounts: cardAccounts,
-                                  types: typesAsync.valueOrNull ??
-                                      const <AssetType>[],
-                                ),
-                                onAdd: () => showAccountEditor(
-                                  context,
-                                  ref,
-                                  ledgerId: ledgerId,
-                                ),
-                              ),
-                            ],
+                            )
+                          else ...[
                             const SizedBox(height: CentliSpacing.section),
-                            if (typeSlices.isNotEmpty)
-                              _AssetAnalysisCard(
-                                key: const Key('assets_analysis_card'),
-                                slices: typeSlices,
-                                base: base,
-                                hide: hide,
-                              ),
+                            ..._groupedCards(
+                              context,
+                              accounts: accounts,
+                              types:
+                                  typesAsync.valueOrNull ?? const <AssetType>[],
+                              balances: balances,
+                              hide: hide,
+                              base: base,
+                              book: ref.watch(fxBookProvider).valueOrNull,
+                            ),
                           ],
-                        );
-                      },
-                    ),
-                    if (accounts.isEmpty)
-                      CentliSoftCard(
-                        child: CentliEmptyState(
-                          chromeIcon: _showArchived
-                              ? CentliChromeIconData.inbox
-                              : CentliChromeIconData.wallet,
-                          title: _showArchived ? '暂无已归档资产账户' : '暂无资产账户',
-                          message: _showArchived
-                              ? '归档资产账户不计入总资产，可在详情中恢复。'
-                              : '先新建现金 / 银行卡 / 电子钱包等资产账户，'
-                                    '再去记收支会更清楚。也可点右上角「截图识别资产」。',
-                          padding: const EdgeInsets.all(CentliSpacing.cardPad),
-                          action: _showArchived
-                              ? null
-                              : FilledButton.tonalIcon(
-                                  key: const Key('assets_add_first'),
-                                  onPressed: () async {
-                                    await showAccountEditor(
-                                      context,
-                                      ref,
-                                      ledgerId: ledger.id,
-                                    );
-                                  },
-                                  icon: const CentliChromeIcon(
-                                    CentliChromeIconData.plus,
-                                    size: 18,
-                                  ),
-                                  label: const Text('添加账户'),
-                                ),
-                        ),
-                      )
-                    else ...[
-                      const SizedBox(height: CentliSpacing.section),
-                      ..._groupedCards(
-                        context,
-                        accounts: accounts,
-                        types: typesAsync.valueOrNull ?? const <AssetType>[],
-                        balances: balances,
-                        hide: hide,
-                        base: base,
-                        book: ref.watch(fxBookProvider).valueOrNull,
-                      ),
-                    ],
-                    Padding(
-                      padding: const EdgeInsets.only(top: 16, bottom: 8),
-                      child: Text(
-                        _showArchived
-                            ? '已归档资产账户不计入总资产，可点进详情取消归档。'
-                            : '找不到资产账户？可到「已归档」查看；归档资产账户不计入总资产。',
-                        style: Theme.of(context).textTheme.bodySmall
-                            ?.copyWith(color: scheme.onSurfaceVariant),
-                      ),
-                    ),
-                  ],
-                );
-              },
+                          Padding(
+                            padding: const EdgeInsets.only(top: 16, bottom: 8),
+                            child: Text(
+                              _showArchived
+                                  ? '已归档资产账户不计入总资产，可点进详情取消归档。'
+                                  : '找不到资产账户？可到「已归档」查看；归档资产账户不计入总资产。',
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: scheme.onSurfaceVariant),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ],
             );
           },
         ),
@@ -1204,6 +1241,7 @@ Future<void> showAccountEditor(
   WidgetRef ref, {
   required String ledgerId,
   Account? existing,
+
   /// 新建时预填的资产分类（如从「资产分类」菜单进入）。
   String? initialTypeId,
 }) async {

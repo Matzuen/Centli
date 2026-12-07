@@ -47,6 +47,38 @@ void main() {
   final oct = DateTimeRange2026.oct;
   int day(int d) => DateTime(2026, 10, d, 12).millisecondsSinceEpoch;
 
+  group('statsDonutCenter', () {
+    test('all is net, not income plus expense', () {
+      final center = statsDonutCenter(
+        kind: StatsBreakdownKind.all,
+        incomeMinor: 616430,
+        expenseMinor: 581934,
+      );
+      expect(center.label, '结余');
+      expect(center.minor, 34496);
+      expect(center.minor, isNot(616430 + 581934));
+    });
+
+    test('expense and income stay on their own side', () {
+      expect(
+        statsDonutCenter(
+          kind: StatsBreakdownKind.expense,
+          incomeMinor: 10000,
+          expenseMinor: 2500,
+        ),
+        (minor: 2500, label: '支出'),
+      );
+      expect(
+        statsDonutCenter(
+          kind: StatsBreakdownKind.income,
+          incomeMinor: 10000,
+          expenseMinor: 2500,
+        ),
+        (minor: 10000, label: '收入'),
+      );
+    });
+  });
+
   group('statsRangeText', () {
     test('month range prints dotted start — end', () {
       expect(statsRangeText(statsMonthWindow(2026, 10)),

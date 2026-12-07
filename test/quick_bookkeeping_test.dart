@@ -10,9 +10,7 @@ void main() {
   Future<void> pumpSheet(WidgetTester tester) async {
     await tester.pumpWidget(
       const ProviderScope(
-        child: MaterialApp(
-          home: Scaffold(body: QuickBookkeepingSheet()),
-        ),
+        child: MaterialApp(home: Scaffold(body: QuickBookkeepingSheet())),
       ),
     );
     await tester.pumpAndSettle();
@@ -41,7 +39,10 @@ void main() {
 
   testWidgets('empty submit shows a hint instead of inserting', (tester) async {
     await pumpSheet(tester);
-    await tester.enterText(find.byKey(const ValueKey('quick_bk_text')), '  ');
+    final field = find.byKey(const ValueKey('quick_bk_text'));
+    await tester.enterText(field, '午餐28.5');
+    await tester.pump();
+    await tester.enterText(field, '  ');
     await tester.pump();
     // Nothing typed → no submit button offered.
     expect(find.byKey(const ValueKey('quick_bk_submit')), findsNothing);

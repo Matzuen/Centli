@@ -36,6 +36,7 @@ class QuickBookkeepingSheet extends ConsumerStatefulWidget {
 
 class _QuickBookkeepingSheetState extends ConsumerState<QuickBookkeepingSheet> {
   final _textCtrl = TextEditingController();
+  final _textFocus = FocusNode();
 
   String? _error;
   var _submitting = false;
@@ -43,6 +44,7 @@ class _QuickBookkeepingSheetState extends ConsumerState<QuickBookkeepingSheet> {
   @override
   void dispose() {
     _textCtrl.dispose();
+    _textFocus.dispose();
     super.dispose();
   }
 
@@ -53,16 +55,20 @@ class _QuickBookkeepingSheetState extends ConsumerState<QuickBookkeepingSheet> {
       setState(() => _error = '请先输入一句话，例如「午餐20元 支付宝」');
       return;
     }
-    final db = ref.read(databaseProvider);
-    final ledgerId = await db.currentLedgerId();
-    if (ledgerId == null) {
-      if (!mounted) return;
-      showGlassSnackBar(context, '请先选择记账本');
-      return;
-    }
-    final accounts = await db.loadActiveAccounts(ledgerId);
-    setState(() => _submitting = true);
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
     try {
+      final db = ref.read(databaseProvider);
+      final ledgerId = await db.currentLedgerId();
+      if (!mounted) return;
+      if (ledgerId == null) {
+        setState(() => _error = '请先选择记账本');
+        return;
+      }
+      final accounts = await db.loadActiveAccounts(ledgerId);
+      if (!mounted) return;
       final outcome = await submitSmartBookkeepingText(
         db: db,
         rawText: raw,
@@ -72,16 +78,17 @@ class _QuickBookkeepingSheetState extends ConsumerState<QuickBookkeepingSheet> {
       if (!mounted) return;
       if (!outcome.ok) {
         setState(() => _error = outcome.errorMessage ?? '记账失败');
-        showGlassSnackBar(context, outcome.errorMessage ?? '记账失败');
         return;
       }
       showGlassSnackBar(context, outcome.summary ?? '已记账');
       if (keepOpen) {
         _textCtrl.clear();
-        setState(() => _error = null);
+        _textFocus.requestFocus();
       } else {
         Navigator.of(context).pop();
       }
+    } on Exception {
+      if (mounted) setState(() => _error = '保存失败，请重试。');
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -118,9 +125,8 @@ class _QuickBookkeepingSheetState extends ConsumerState<QuickBookkeepingSheet> {
                   Expanded(
                     child: Text(
                       '快速记账',
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
+                      style: Theme.of(context).textTheme.titleLarge
+                          ?.copyWith(fontWeight: FontWeight.w700),
                     ),
                   ),
                   IconButton(
@@ -137,26 +143,19 @@ class _QuickBookkeepingSheetState extends ConsumerState<QuickBookkeepingSheet> {
                 ],
               ),
               const SizedBox(height: CentliSpacing.item),
-              if (_error != null)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Text(
-                    _error!,
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: scheme.error,
-                        ),
-                  ),
-                ),
               TextField(
                 controller: _textCtrl,
+                focusNode: _textFocus,
                 key: const ValueKey('quick_bk_text'),
                 autofocus: true,
                 minLines: 1,
                 maxLines: 3,
-                enabled: !_submitting,
+                readOnly: _submitting,
+                textInputAction: TextInputAction.done,
                 decoration: InputDecoration(
                   hintText: '打一句，如「午餐20元 支付宝」',
+                  errorText: _error,
+                  errorMaxLines: 3,
                   filled: true,
                   fillColor: scheme.surfaceContainerHighest.withValues(
                     alpha: 0.55,
@@ -166,11 +165,7 @@ class _QuickBookkeepingSheetState extends ConsumerState<QuickBookkeepingSheet> {
                     borderSide: BorderSide.none,
                   ),
                 ),
-                onChanged: (_) {
-                  if (_error != null || _textCtrl.text.trim().isNotEmpty) {
-                    setState(() => _error = null);
-                  }
-                },
+                onChanged: (_) => setState(() => _error = null),
                 onSubmitted: (_) => _submit(keepOpen: false),
               ),
               const SizedBox(height: CentliSpacing.sectionLoose),

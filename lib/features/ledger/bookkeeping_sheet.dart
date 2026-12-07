@@ -120,6 +120,7 @@ class _BookkeepingSheetState extends ConsumerState<BookkeepingSheet> {
   String? _ledgerId;
   bool _loading = true;
   bool _saving = false;
+  int _categoryLoadId = 0;
   late DateTime _happenAt;
   LastBookkeepingChoice? _lastChoice;
   bool _rememberCategoryAccount = true;
@@ -158,6 +159,7 @@ class _BookkeepingSheetState extends ConsumerState<BookkeepingSheet> {
   Future<void> _load() async {
     final db = ref.read(databaseProvider);
     final ledgerId = await db.currentLedgerId();
+    if (!mounted) return;
     if (ledgerId == null) {
       setState(() => _loading = false);
       return;
@@ -340,12 +342,16 @@ class _BookkeepingSheetState extends ConsumerState<BookkeepingSheet> {
   }
 
   Future<void> _reloadCategories({bool resetSelection = false}) async {
-    if (_ledgerId == null) return;
+    final ledgerId = _ledgerId;
+    if (ledgerId == null) return;
+    final kind = _categoryKind;
+    final request = ++_categoryLoadId;
     final db = ref.read(databaseProvider);
-    if (_type == 'transfer') {
-      await db.ensureDefaultTransferCategory(_ledgerId!);
+    if (kind == 'transfer') {
+      await db.ensureDefaultTransferCategory(ledgerId);
     }
-    final cats = await db.loadCategories(_ledgerId!, _categoryKind);
+    final cats = await db.loadCategories(ledgerId, kind);
+    if (!mounted || request != _categoryLoadId || kind != _categoryKind) return;
     setState(() {
       _categories = cats;
       if (resetSelection ||
@@ -520,6 +526,7 @@ class _BookkeepingSheetState extends ConsumerState<BookkeepingSheet> {
     bool skipCrossPrompt = false,
     bool keepOpen = false,
   }) async {
+    if (_saving) return;
     final major = _evalAmount(_amountText);
     if (major == null || major <= 0) {
       showGlassSnackBar(context, '\u8bf7\u8f93\u5165\u91d1\u989d');
@@ -821,15 +828,20 @@ class _BookkeepingSheetState extends ConsumerState<BookkeepingSheet> {
   }
 
   Future<void> _applyCategoryMemory(String categoryId) async {
+    final oldNote = _noteCtrl.text;
+    final oldAccountId = _accountId;
     final last = await _loadCategoryMemory(categoryId);
-    if (!mounted || last == null) return;
+    if (!mounted || last == null || _categoryId != categoryId) return;
     setState(() {
       if (_rememberCategoryAccount &&
+          _accountId == oldAccountId &&
           last.accountId != null &&
           _accounts.any((a) => a.id == last.accountId)) {
         _accountId = last.accountId;
       }
-      if (_rememberCategoryNote && last.note != null) {
+      if (_rememberCategoryNote &&
+          _noteCtrl.text == oldNote &&
+          last.note != null) {
         _noteCtrl.text = last.note!;
       }
     });
@@ -1088,8 +1100,13 @@ class _BookkeepingSheetState extends ConsumerState<BookkeepingSheet> {
                                           child: InkWell(
                                             key: Key('bk_type_seg_${entry.$1}'),
                                             onTap: () async {
+                                              if (_saving || _type == entry.$1) {
+                                                return;
+                                              }
                                               setState(() {
                                                 _type = entry.$1;
+                                                _categories = [];
+                                                _categoryId = null;
                                                 if (entry.$1 == 'transfer') {
                                                   _draftSubs = [];
                                                 }
@@ -1164,25 +1181,29 @@ class _BookkeepingSheetState extends ConsumerState<BookkeepingSheet> {
                                         CrossAxisAlignment.baseline,
                                     textBaseline: TextBaseline.alphabetic,
                                     children: [
-                                      Text(
-                                        formatMinor(
-                                          _currency,
-                                          toMinor(
+                                      Flexible(
+                                        child: Text(
+                                          formatMinor(
                                             _currency,
-                                            _evalAmount(_amountText) ?? 0,
-                                          ),
-                                          hide: hide,
-                                        ),
-                                        textAlign: TextAlign.right,
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .headlineMedium
-                                            ?.copyWith(
-                                              fontWeight: FontWeight.w700,
-                                              letterSpacing: -0.8,
-                                              height: 1.0,
-                                              fontSize: 26,
+                                            toMinor(
+                                              _currency,
+                                              _evalAmount(_amountText) ?? 0,
                                             ),
+                                            hide: hide,
+                                          ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          textAlign: TextAlign.right,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .headlineMedium
+                                              ?.copyWith(
+                                                fontWeight: FontWeight.w700,
+                                                letterSpacing: -0.8,
+                                                height: 1.0,
+                                                fontSize: 26,
+                                              ),
+                                        ),
                                       ),
                                       const SizedBox(width: 8),
                                       Text(
@@ -1267,7 +1288,8 @@ class _BookkeepingSheetState extends ConsumerState<BookkeepingSheet> {
                                                   iconKey: acc.icon,
                                                   size: 16,
                                                 ),
-                                          chromeIcon: CentliChromeIconData.arrOut,
+                                          chromeIcon:
+                                              CentliChromeIconData.arrOut,
                                           label: acc == null
                                               ? '转出'
                                               : '转出 · ${acc.name}',
@@ -1288,7 +1310,8 @@ class _BookkeepingSheetState extends ConsumerState<BookkeepingSheet> {
                                                   iconKey: acc.icon,
                                                   size: 16,
                                                 ),
-                                          chromeIcon: CentliChromeIconData.arrIn,
+                                          chromeIcon:
+                                              CentliChromeIconData.arrIn,
                                           label: acc == null
                                               ? '转入'
                                               : '转入 · ${acc.name}',
@@ -1345,6 +1368,8 @@ class _BookkeepingSheetState extends ConsumerState<BookkeepingSheet> {
                                 height: 46,
                                 child: TextField(
                                   controller: _noteCtrl,
+                                  textInputAction: TextInputAction.done,
+                                  scrollPadding: const EdgeInsets.all(14),
                                   style: const TextStyle(fontSize: 13),
                                   decoration: InputDecoration(
                                     hintText: '备注',
@@ -1387,14 +1412,27 @@ class _BookkeepingSheetState extends ConsumerState<BookkeepingSheet> {
                         ),
                       ),
                     ),
-                    _Keypad(
-                      key: const Key('bk_keypad'),
-                      onKey: _onKey,
-                      onSubmit: _saving ? null : () => _save(),
-                      onLongSubmit: (_saving || widget.existing != null)
-                          ? null
-                          : () => _save(keepOpen: true),
-                    ),
+                    if (viewInsets > 0)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 2),
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: FilledButton(
+                            key: const Key('bk_ime_save'),
+                            onPressed: _saving ? null : () => _save(),
+                            child: Text(_saving ? '正在保存…' : '保存账单'),
+                          ),
+                        ),
+                      )
+                    else
+                      _Keypad(
+                        key: const Key('bk_keypad'),
+                        onKey: _onKey,
+                        onSubmit: _saving ? null : () => _save(),
+                        onLongSubmit: (_saving || widget.existing != null)
+                            ? null
+                            : () => _save(keepOpen: true),
+                      ),
                     SizedBox(height: safeBottom > 0 ? safeBottom : 10),
                   ],
                 ),

@@ -17,8 +17,11 @@ abstract final class CentliSpacing {
   /// Bottom inset on settings-style pages (no bottom nav).
   static const double pageBottom = 32;
 
-  /// Bottom inset on tab roots (clears bottom nav).
-  static const double pageBottomNav = 120;
+  /// Breathing room above the shell's non-overlapping bottom bar.
+  static const double pageBottomNav = 20;
+
+  /// Keep tab content within reading distance on tablets and desktop.
+  static const double tabMaxWidth = 760;
 
   /// Unified page padding for every scrolling root: 16 / 12 / 16 / bottom.
   /// (Home / stats / settings pages all use this via [pagePadding] /

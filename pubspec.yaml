@@ -46,17 +46,12 @@ flutter:
   assets:
     - assets/noti_templates.json
     - assets/legal/privacy_zh.txt
-    # Flutter does not recurse directories; each icon category folder must be listed.
+    # Approved category drawings and existing brand assets ship separately.
     - assets/icons/chrome/
     - assets/icons/bank/
     - assets/icons/brand/
-    - assets/icons/electronics/
-    - assets/icons/food/
-    - assets/icons/home/
-    - assets/icons/life/
-    - assets/icons/money/
-    - assets/icons/office/
-    - assets/icons/other/
+    - assets/icons/category/
+    - assets/icons/money/ecny.svg
+    - assets/icons/money/yuebao.svg
     - assets/icons/payment/
-    - assets/icons/transport/
 
