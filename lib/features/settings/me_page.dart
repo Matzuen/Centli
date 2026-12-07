@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../core/app_version.dart';
@@ -14,8 +16,7 @@ import '../../platform/notifications/notification_listener_stub.dart';
 
 import '../../core/widgets/glass.dart';
 import '../../core/icons/centli_chrome_icon.dart';
-import '../../core/widgets/ledger_switcher.dart';
-
+import 'app_update_tile.dart';
 
 class MePage extends ConsumerWidget {
   const MePage({super.key});
@@ -31,16 +32,10 @@ class MePage extends ConsumerWidget {
         child: ListView(
           padding: CentliSpacing.pagePaddingNav,
           children: [
-            Row(
-              children: [
-                Text(
-                  '我的',
-                  style: Theme.of(context).textTheme.headlineSmall
-                      ?.copyWith(fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(width: 10),
-                const Flexible(child: CentliLedgerSwitcher.pill()),
-              ],
+            Text(
+              '我的',
+              style: Theme.of(context).textTheme.headlineSmall
+                  ?.copyWith(fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: CentliSpacing.section),
             CentliSoftCard(
@@ -176,9 +171,12 @@ class MePage extends ConsumerWidget {
                       );
                       final pinned = await CentliHomeWidgetSync.requestPin();
                       if (!context.mounted) return;
-                      showGlassSnackBar(context, pinned
-                                ? '已请求添加到桌面，请在系统弹窗中确认'
-                                : '请长按桌面空白处 → 小组件 → 选择 Centli',);
+                      showGlassSnackBar(
+                        context,
+                        pinned
+                            ? '已请求添加到桌面，请在系统弹窗中确认'
+                            : '请长按桌面空白处 → 小组件 → 选择 Centli',
+                      );
                     },
                   ),
                   const Divider(height: 1),
@@ -258,6 +256,8 @@ class MePage extends ConsumerWidget {
                     },
                   ),
                   const Divider(height: 1),
+                  const AppUpdateTile(),
+                  const Divider(height: 1),
                   _tile(
                     context,
                     icon: CentliChromeIconData.spark,
@@ -311,61 +311,137 @@ class MePage extends ConsumerWidget {
       onTap: onTap,
     );
   }
-
 }
 
-final _autoCaptureOnProvider = StreamProvider<bool>((ref) {
-  return ref
-      .watch(databaseProvider)
-      .watchSetting('auto_capture_enabled')
-      .map((v) => v == 'true');
-});
-
 /// 「我的」顶部 2×2 常用入口：自动记账（带开关）/ 预算 / 周期记账 / AI 增强。
-class _QuickTiles extends ConsumerWidget {
+class _QuickTiles extends ConsumerStatefulWidget {
   const _QuickTiles();
 
-  Future<void> _toggleAuto(
-    BuildContext context,
-    WidgetRef ref,
-    bool wantOn,
-  ) async {
-    if (!NotificationCaptureStub.supported) {
-      context.push('/me/auto');
+  @override
+  ConsumerState<_QuickTiles> createState() => _QuickTilesState();
+}
+
+class _QuickTilesState extends ConsumerState<_QuickTiles>
+    with WidgetsBindingObserver {
+  bool? _autoOn;
+  bool _changingAuto = false;
+  bool _openingAuto = false;
+  int _autoRead = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(_refreshAuto());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(_refreshAuto());
+  }
+
+  Future<void> _refreshAuto() async {
+    if (!NotificationCaptureStub.supported || _changingAuto) return;
+    final request = ++_autoRead;
+    try {
+      final enabled = await NotificationCaptureStub.isAutoCaptureEnabled()
+          .timeout(const Duration(seconds: 4));
+      if (mounted && request == _autoRead && _autoOn != enabled) {
+        setState(() => _autoOn = enabled);
+      }
+    } catch (_) {
+      if (mounted && request == _autoRead) setState(() => _autoOn = null);
+    }
+  }
+
+  Future<void> _openAuto() async {
+    if (_openingAuto) return;
+    _openingAuto = true;
+    try {
+      await context.push('/me/auto');
+      if (mounted) await _refreshAuto();
+    } finally {
+      _openingAuto = false;
+    }
+  }
+
+  Future<void> _toggleAuto(bool wantOn) async {
+    if (_changingAuto || _openingAuto || !NotificationCaptureStub.supported) {
       return;
     }
-    if (wantOn && !await NotificationCaptureStub.isPermissionGranted()) {
-      if (context.mounted) context.push('/me/auto');
-      return;
-    }
-    await ref
-        .read(databaseProvider)
-        .setSetting('auto_capture_enabled', wantOn ? 'true' : 'false');
-    await NotificationCaptureStub.setAutoCaptureEnabled(wantOn);
-    if (wantOn) await NotificationCaptureStub.ensureListenerRebind();
-    if (context.mounted) {
-      showGlassSnackBar(context, wantOn ? '已开启自动记账' : '已关闭自动记账');
+    ++_autoRead;
+    setState(() => _changingAuto = true);
+    try {
+      // Check system authorization before enabling from the shortcut; details
+      // such as granting access or recovering a connection live on /me/auto.
+      if (wantOn &&
+          !await NotificationCaptureStub.isPermissionGranted().timeout(
+            const Duration(seconds: 4),
+          )) {
+        if (mounted) await _openAuto();
+        return;
+      }
+      await NotificationCaptureStub.setAutoCaptureEnabled(wantOn)
+          .timeout(const Duration(seconds: 4));
+      final enabled = await NotificationCaptureStub.isAutoCaptureEnabled()
+          .timeout(const Duration(seconds: 4));
+      if (!mounted) return;
+      setState(() => _autoOn = enabled);
+      await ref
+          .read(databaseProvider)
+          .setSetting('auto_capture_enabled', '$enabled');
+      if (!mounted) return;
+      showGlassSnackBar(
+        context,
+        enabled != wantOn
+            ? '开关未能更新，请在自动记账里检查。'
+            : (enabled ? '自动记账开关已开启' : '自动记账已关闭'),
+      );
+    } catch (_) {
+      if (mounted) showGlassSnackBar(context, '开关未能更新，请稍后重试。');
+    } finally {
+      if (mounted) {
+        setState(() => _changingAuto = false);
+        unawaited(_refreshAuto());
+      }
     }
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final autoOn = ref.watch(_autoCaptureOnProvider).valueOrNull ?? false;
+  Widget build(BuildContext context) {
+    final supported = NotificationCaptureStub.supported;
     final tiles = [
       _QuickTile(
         key: const Key('me_tile_auto'),
         icon: CentliChromeIconData.bell,
         colors: const [CentliTheme.brandGreen, CentliTheme.brandSea],
         title: '自动记账',
-        subtitle: NotificationCaptureStub.supported
-            ? (autoOn ? '监听中' : '已关闭')
-            : '仅 Android',
-        onTap: () => context.push('/me/auto'),
-        trailing: Switch(
-          key: const Key('me_tile_auto_switch'),
-          value: autoOn,
-          onChanged: (v) => _toggleAuto(context, ref, v),
-        ),
+        subtitle: !supported
+            ? '仅 Android'
+            : switch (_autoOn) {
+                null => '查看连接状态',
+                true => '开关已开启',
+                false => '已关闭',
+              },
+        onTap: _openAuto,
+        trailing: !supported
+            ? null
+            : Tooltip(
+                message: '启用自动记账',
+                child: Switch(
+                  key: const Key('me_tile_auto_switch'),
+                  value: _autoOn ?? false,
+                  onChanged: _changingAuto || _autoOn == null
+                      ? null
+                      : _toggleAuto,
+                ),
+              ),
       ),
       _QuickTile(
         key: const Key('me_tile_budget'),
@@ -455,8 +531,7 @@ class _QuickTile extends StatelessWidget {
                 child: CentliChromeIcon(icon, size: 20, color: Colors.white),
               ),
               const Spacer(),
-              if (trailing != null)
-                SizedBox(height: 36, child: FittedBox(child: trailing)),
+              ?trailing,
             ],
           ),
           const SizedBox(height: 10),

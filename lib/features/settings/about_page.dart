@@ -5,9 +5,8 @@ import 'package:go_router/go_router.dart';
 import '../../app/theme.dart';
 import '../../core/icons/centli_chrome_icon.dart';
 import '../../core/app_version.dart';
-import '../../core/update_check.dart';
-import '../../core/widgets/glass.dart';
 import '../../platform/notifications/notification_listener_stub.dart';
+import 'app_update_tile.dart';
 import 'preview_overlay_feedback.dart';
 
 /// About hub: version, privacy policy, OSS licenses.
@@ -21,11 +20,9 @@ class AboutPage extends StatefulWidget {
 
 class _AboutPageState extends State<AboutPage> {
   /// Fallback when [PackageInfo] is unavailable (tests / early frame).
-  static final String _fallbackVersion =
-      displayAppVersion(kAppVersionFallback);
+  static final String _fallbackVersion = displayAppVersion(kAppVersionFallback);
 
   late final Future<String> _versionFuture = loadDisplayAppVersion();
-  bool _checkingUpdate = false;
 
   @override
   Widget build(BuildContext context) {
@@ -81,18 +78,28 @@ class _AboutPageState extends State<AboutPage> {
                 child: Column(
                   children: [
                     ListTile(
-                      leading: const CentliChromeIcon(CentliChromeIconData.shield),
+                      leading: const CentliChromeIcon(
+                        CentliChromeIconData.shield,
+                      ),
                       title: const Text('隐私政策'),
                       subtitle: const Text('本地存储 · 通知范围 · 无云同步'),
-                      trailing: const CentliChromeIcon(CentliChromeIconData.chevRight, size: 20),
+                      trailing: const CentliChromeIcon(
+                        CentliChromeIconData.chevRight,
+                        size: 20,
+                      ),
                       onTap: () => context.push('/me/about/privacy'),
                     ),
                     const Divider(height: 1, indent: 56),
                     ListTile(
-                      leading: const CentliChromeIcon(CentliChromeIconData.book),
+                      leading: const CentliChromeIcon(
+                        CentliChromeIconData.book,
+                      ),
                       title: const Text('开源许可'),
                       subtitle: const Text('查看第三方依赖许可证'),
-                      trailing: const CentliChromeIcon(CentliChromeIconData.chevRight, size: 20),
+                      trailing: const CentliChromeIcon(
+                        CentliChromeIconData.chevRight,
+                        size: 20,
+                      ),
                       onTap: () {
                         showLicensePage(
                           context: context,
@@ -103,19 +110,7 @@ class _AboutPageState extends State<AboutPage> {
                       },
                     ),
                     const Divider(height: 1, indent: 56),
-                    ListTile(
-                      leading: _checkingUpdate
-                          ? const SizedBox(
-                              width: 24,
-                              height: 24,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const CentliChromeIcon(CentliChromeIconData.import),
-                      title: const Text('检查更新'),
-                      subtitle: const Text('对照 GitHub 版本标签检测新版本'),
-                      trailing: const CentliChromeIcon(CentliChromeIconData.chevRight, size: 20),
-                      onTap: _checkingUpdate ? null : _onCheckUpdate,
-                    ),
+                    const AppUpdateTile(),
                   ],
                 ),
               ),
@@ -187,7 +182,10 @@ class _AboutPageState extends State<AboutPage> {
                           ? '无需真支付，强制弹出调试悬浮窗'
                           : '桌面为界面预览；真机 debug 为系统悬浮窗',
                     ),
-                    trailing: const CentliChromeIcon(CentliChromeIconData.chevRight, size: 20),
+                    trailing: const CentliChromeIcon(
+                      CentliChromeIconData.chevRight,
+                      size: 20,
+                    ),
                     onTap: _previewPaymentOverlay,
                   ),
                 ),
@@ -211,44 +209,5 @@ class _AboutPageState extends State<AboutPage> {
         await NotificationCaptureStub.previewPaymentOverlayDetailed();
     if (!mounted) return;
     await presentPreviewOverlayOutcome(context, outcome);
-  }
-
-  Future<void> _onCheckUpdate() async {
-    if (_checkingUpdate) return;
-    setState(() => _checkingUpdate = true);
-    try {
-      final result = await checkForAppUpdate();
-      if (!mounted) return;
-      if (result.hasUpdate) {
-        final open = await showGlassDialog<bool>(
-          context: context,
-          builder: (ctx) => CentliGlassDialog(
-            title: const Text('发现新版本'),
-            content: Text(result.message),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('稍后'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('查看下载'),
-              ),
-            ],
-          ),
-        );
-        if (open == true) {
-          final ok = await openAppUpdatePage(result.openUrl);
-          if (!mounted) return;
-          if (!ok) {
-            showGlassSnackBar(context, '无法打开下载页，请稍后重试');
-          }
-        }
-      } else {
-        showGlassSnackBar(context, result.message);
-      }
-    } finally {
-      if (mounted) setState(() => _checkingUpdate = false);
-    }
   }
 }

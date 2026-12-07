@@ -1,15 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
-import '../../core/icons/centli_chrome_icon.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/deep_link.dart';
 import '../../app/theme.dart';
+import '../../core/icons/centli_chrome_icon.dart';
+import '../../core/widgets/glass.dart';
 import '../../data/db/database_provider.dart';
 import '../../platform/notifications/notification_listener_stub.dart';
 
-/// Shown after (or while) returning from system notification-listener settings.
-/// Wireframe §9: 权限说明页 — 系统设置返回后说明 [P1].
+/// Explains system notification access without treating it as opt-in to capture.
 class PermissionExplainPage extends ConsumerStatefulWidget {
   const PermissionExplainPage({
     super.key,
@@ -17,10 +19,7 @@ class PermissionExplainPage extends ConsumerStatefulWidget {
     this.finishOnboarding = false,
   });
 
-  /// When true, jump to system settings once after first frame (e.g. from「去开启」).
   final bool openSettingsOnEntry;
-
-  /// When true, write onboarding_done and go `/assets` on continue.
   final bool finishOnboarding;
 
   @override
@@ -30,24 +29,24 @@ class PermissionExplainPage extends ConsumerStatefulWidget {
 
 class _PermissionExplainPageState extends ConsumerState<PermissionExplainPage>
     with WidgetsBindingObserver {
-  bool _loading = true;
-  bool _granted = false;
-  bool _awaitingReturn = false;
+  bool? _granted;
+  bool _readFailed = false;
   bool _busy = false;
-  bool _openedOnce = false;
+  int _readRequest = 0;
+
+  bool get _supported => NotificationCaptureStub.supported;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _refresh();
-    if (widget.openSettingsOnEntry) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!_openedOnce) {
-          _openedOnce = true;
-          _openSettings();
-        }
-      });
+    if (_supported) {
+      unawaited(_refresh());
+      if (widget.openSettingsOnEntry) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) unawaited(_openSettings());
+        });
+      }
     }
   }
 
@@ -59,185 +58,186 @@ class _PermissionExplainPageState extends ConsumerState<PermissionExplainPage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      _refresh(fromSettingsReturn: _awaitingReturn);
+    if (state == AppLifecycleState.resumed && _supported) {
+      unawaited(_refresh());
     }
   }
 
-  Future<void> _refresh({bool fromSettingsReturn = false}) async {
-    final granted = await NotificationCaptureStub.isPermissionGranted();
-    if (!mounted) return;
-    setState(() {
-      _granted = granted;
-      _loading = false;
-      if (fromSettingsReturn) _awaitingReturn = false;
-    });
-
-    if (granted) {
-      // Do NOT force auto_capture_enabled=true — permission != user opt-in (#12).
-      // Only rebind so an already-enabled preference can take effect.
-      await NotificationCaptureStub.ensureListenerRebind();
+  Future<void> _refresh() async {
+    final request = ++_readRequest;
+    try {
+      final granted = await NotificationCaptureStub.isPermissionGranted()
+          .timeout(const Duration(seconds: 4));
+      if (!mounted || request != _readRequest) return;
+      setState(() {
+        _granted = granted;
+        _readFailed = false;
+      });
+    } catch (_) {
+      if (!mounted || request != _readRequest) return;
+      setState(() => _readFailed = true);
     }
   }
 
   Future<void> _openSettings() async {
-    if (_busy) return;
-    setState(() {
-      _busy = true;
-      _awaitingReturn = true;
-    });
+    if (_busy || !_supported) return;
+    setState(() => _busy = true);
     try {
-      await NotificationCaptureStub.openPermissionSettings();
-      // Recheck in case the platform returns without leaving (stub / desktop).
-      await _refresh(fromSettingsReturn: true);
+      await NotificationCaptureStub.openPermissionSettings().timeout(
+        const Duration(seconds: 4),
+      );
+      // Some system screens return immediately. The resume callback will probe
+      // again after a normal round-trip to settings.
+      if (mounted) await _refresh();
+    } catch (_) {
+      if (mounted) showGlassSnackBar(context, '请在系统设置中搜索「通知使用权」。');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _continue() async {
-    if (widget.finishOnboarding) {
-      await ref.read(databaseProvider).setSetting('onboarding_done', 'true');
-      ref.invalidate(onboardingDoneProvider);
-      await ref.read(onboardingDoneProvider.future);
-      if (!mounted) return;
-      // 权限说明后进入自动记账清单（总开关 / 悬浮窗 / 保活）。
-      context.go(PendingDeepLink.take() ?? '/me/auto');
+    if (_busy) return;
+    if (!widget.finishOnboarding) {
+      if (context.canPop()) {
+        context.pop(_granted);
+      } else {
+        context.go('/me/auto');
+      }
       return;
     }
-    if (context.canPop()) {
-      context.pop(_granted);
-    } else {
-      context.go('/me/auto');
+    setState(() => _busy = true);
+    try {
+      await ref.read(databaseProvider).setSetting('onboarding_done', 'true');
+      if (!mounted) return;
+      ref.invalidate(onboardingDoneProvider);
+      await ref.read(onboardingDoneProvider.future);
+      if (mounted) context.go(PendingDeepLink.take() ?? '/me/auto');
+    } catch (_) {
+      if (mounted) showGlassSnackBar(context, '暂时无法完成设置，请重试。');
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final supported = NotificationCaptureStub.supported;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final granted = _granted == true && !_readFailed;
+    final title = !_supported
+        ? '仅 Android 支持通知监听'
+        : _readFailed
+        ? '暂时无法读取授权状态'
+        : switch (_granted) {
+            null => '正在检查通知使用权',
+            true => '已授予通知使用权',
+            false => '授予通知使用权',
+          };
+    final description = !_supported
+        ? '你仍可在「待确认账单」中导入账单。'
+        : granted
+        ? '授权不会自动开始监听。请回到自动记账，打开开关并确认监听已连接。'
+        : '打开系统设置，在「通知使用权」或「通知访问权限」中找到 Centli 并开启。返回应用后会重新检查状态。';
 
     return CentliGradientScaffold(
       appBar: AppBar(
-        title: const Text('通知权限说明'),
+        title: const Text('通知使用权'),
         automaticallyImplyLeading: !widget.finishOnboarding,
       ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+      body: SafeArea(
+        top: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: ListView(
+              padding: CentliSpacing.pagePadding,
               children: [
-                CentliChromeIcon(
-                  CentliChromeIconData.shield,
-                  size: 56,
-                  color: _granted ? scheme.primary : scheme.error,
-                ),
-                const SizedBox(height: CentliSpacing.sectionLoose),
-                Text(
-                  !supported
-                      ? '当前平台不支持通知监听'
-                      : (_granted ? '权限已开启' : '尚未开启通知使用权'),
-                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                ),
-                const SizedBox(height: CentliSpacing.section),
-                Text(
-                  !supported
-                      ? '通知自动记账仅在 Android 可用。你可以稍后再说，或在「我的 · 自动记账」查看说明；Windows 上可用「待确认」页的示例数据调试解析。'
-                      : (_granted
-                          ? '已获得通知使用权。支付成功类通知会进入待确认队列，确认后才会写入流水，不会静默入账。'
-                          : '请在系统设置中找到 Centli，开启「通知使用权 / 通知访问权限」。返回本页后我们会自动检测状态。'),
-                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                        height: 1.45,
-                      ),
-                ),
-                const SizedBox(height: CentliSpacing.sectionLoose + CentliSpacing.item),
                 CentliSoftCard(
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text(
-                        '权限用途',
-                        style: Theme.of(context).textTheme.titleSmall,
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: scheme.primaryContainer,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: CentliChromeIcon(
+                              CentliChromeIconData.shield,
+                              size: 24,
+                              color: scheme.onPrimaryContainer,
+                            ),
+                          ),
+                        ),
                       ),
-                      const SizedBox(height: CentliSpacing.item),
-                      const Text('· 读取支付宝 / 微信等支付成功类通知'),
-                      const SizedBox(height: CentliSpacing.dense),
-                      const Text('· 解析金额与商户，生成待确认账单'),
-                      const SizedBox(height: CentliSpacing.dense),
-                      const Text('· 默认不自动入账；可随时在「自动记账」关闭'),
                       const SizedBox(height: CentliSpacing.section),
-                      Text(
-                        '完整清单（建议按序）',
-                        style: Theme.of(context).textTheme.titleSmall,
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          title,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                       ),
                       const SizedBox(height: CentliSpacing.item),
-                      const Text('1. 本页：通知使用权'),
-                      const SizedBox(height: CentliSpacing.dense),
-                      const Text('2. 「自动记账」总开关打开'),
-                      const SizedBox(height: CentliSpacing.dense),
-                      const Text('3. 支付悬浮窗权限（可选，便于边付边记）'),
-                      const SizedBox(height: CentliSpacing.dense),
-                      const Text('4. 自启动 / 后台运行（被系统杀进程后能续听；荣耀 MagicOS：应用启动管理→手动管理）'),
+                      Text(
+                        description,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                          height: 1.45,
+                        ),
+                      ),
                     ],
                   ),
                 ),
-                if (_awaitingReturn) ...[
-                  const SizedBox(height: CentliSpacing.sectionLoose),
+                if (_supported) ...[
+                  const SizedBox(height: CentliSpacing.section),
                   CentliSoftCard(
-                    color: scheme.secondaryContainer,
-                    child: ListTile(
-                      leading: CentliChromeIcon(CentliChromeIconData.history,
-                        color: scheme.onSecondaryContainer,
-                      ),
-                      title: Text(
-                        '从系统设置返回后将自动检测',
-                        style: TextStyle(color: scheme.onSecondaryContainer),
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('这个权限用来做什么？', style: theme.textTheme.titleSmall),
+                        const SizedBox(height: CentliSpacing.item),
+                        const Text(
+                          'Centli 用它从支付通知中提取金额和商户，把识别结果放入待确认。'
+                          '只有你确认后才会写入流水。悬浮窗和发送提醒不属于这个权限。',
+                        ),
+                      ],
                     ),
                   ),
                 ],
-                const SizedBox(height: 32),
-                if (supported && !_granted) ...[
+                const SizedBox(height: CentliSpacing.sectionLoose),
+                if (_supported && !granted) ...[
                   FilledButton(
                     onPressed: _busy ? null : _openSettings,
-                    child: Text(_awaitingReturn ? '再次打开系统设置' : '打开系统设置'),
+                    child: const Text('打开系统设置'),
                   ),
                   const SizedBox(height: CentliSpacing.item),
                   TextButton(
                     onPressed: _busy ? null : _continue,
-                    child: Text(
-                      widget.finishOnboarding ? '稍后再说' : '返回',
-                    ),
+                    child: Text(widget.finishOnboarding ? '稍后再说' : '返回'),
                   ),
                 ] else ...[
                   FilledButton(
                     onPressed: _busy ? null : _continue,
-                    child: Text(
-                      widget.finishOnboarding
-                          ? '继续去自动记账'
-                          : (_granted ? '完成' : '返回'),
-                    ),
+                    child: Text(widget.finishOnboarding ? '继续设置' : '返回自动记账'),
                   ),
-                  if (supported && _granted) ...[
-                    const SizedBox(height: CentliSpacing.item),
-                    if (!widget.finishOnboarding)
-                      TextButton(
-                        onPressed: _busy
-                            ? null
-                            : () => context.go('/me/auto'),
-                        child: const Text('打开自动记账清单'),
-                      ),
+                  if (granted)
                     TextButton(
                       onPressed: _busy ? null : _openSettings,
-                      child: const Text('重新打开系统设置'),
+                      child: const Text('管理系统授权'),
                     ),
-                  ],
                 ],
               ],
             ),
+          ),
+        ),
+      ),
     );
   }
 }
