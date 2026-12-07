@@ -22,7 +22,7 @@ import android.util.Log
  *
  * 1. [ensureAlive]：立即向系统请求重绑，并确保周期任务已排上；
  * 2. JobScheduler 15 分钟周期任务（`setPersisted(true)`，跨重启保留）作为心跳；
- * 3. [scheduleRetry]：进程刚被清掉时的一次性补救（非精确闹钟，不需要任何特殊权限）。
+ * 3. [scheduleRetry]：连接失败时的一次性补救（非精确闹钟，不需要特殊权限）。
  *
  * 前台服务已被移除：Android 要求前台服务必须显示常驻通知，而这里的目标是"保活但
  * 不要通知"，二者不可兼得，因此改用系统绑定 + 周期任务。
@@ -35,6 +35,7 @@ object CentliResurrect {
 
     /** 一次性补救闹钟的请求码。 */
     private const val RETRY_REQUEST = 71102
+    private const val WATCHDOG_MIN_DELAY_MS = 12_000L
 
     /** JobScheduler 允许的最小周期（15 分钟）。 */
     private const val PERIOD_MS = 15 * 60 * 1000L
@@ -45,7 +46,9 @@ object CentliResurrect {
 
     /** 打开自动记账、进程启动、任务触发时调用：重绑监听 + 保证心跳已排。 */
     fun ensureAlive(context: Context) {
-        if (!CentliNotificationListener.isAutoCaptureEnabled(context)) {
+        if (!CentliNotificationListener.isAutoCaptureEnabled(context) ||
+            !CentliNotificationListener.isNotificationAccessGranted(context)
+        ) {
             cancel(context)
             return
         }
@@ -56,20 +59,19 @@ object CentliResurrect {
         }
         // 尚未连上时加一次短补救，避免只靠 15 分钟周期。
         if (!CentliNotificationListener.isConnectedNow()) {
-            scheduleRetry(context, delayMs = 8_000L)
+            scheduleRetry(context, delayMs = WATCHDOG_MIN_DELAY_MS)
         }
         schedule(context)
     }
 
     /** 排上周期任务（幂等）。 */
     fun schedule(context: Context) {
-        if (!CentliNotificationListener.isAutoCaptureEnabled(context)) return
+        if (!CentliNotificationListener.isAutoCaptureEnabled(context) ||
+            !CentliNotificationListener.isNotificationAccessGranted(context)
+        ) return
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) return
         val app = context.applicationContext
         val js = app.getSystemService(JobScheduler::class.java) ?: return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && js.getPendingJob(JOB_ID) != null) {
-            return
-        }
         val info = JobInfo.Builder(
             JOB_ID,
             ComponentName(app, CentliResurrectJobService::class.java),
@@ -80,8 +82,10 @@ object CentliResurrect {
             .setRequiredNetworkType(JobInfo.NETWORK_TYPE_NONE)
             .build()
         try {
-            js.schedule(info)
-            Log.i(TAG, "resurrect job scheduled")
+            if (js.getPendingJob(JOB_ID) != null) return
+            if (js.schedule(info) != JobScheduler.RESULT_SUCCESS) {
+                Log.w(TAG, "system did not accept listener health job")
+            }
         } catch (e: Exception) {
             Log.w(TAG, "resurrect job schedule failed", e)
         }
@@ -96,14 +100,19 @@ object CentliResurrect {
             }
         } catch (_: Exception) {
         }
-        val am = app.getSystemService(AlarmManager::class.java)
-        if (am != null) {
-            try {
-                am.cancel(retryPendingIntent(app))
-            } catch (_: Exception) {
-            }
-        }
+        cancelRetry(app)
         cleanupLegacyNotification(app)
+    }
+
+    fun cancelRetry(context: Context) {
+        val app = context.applicationContext
+        try {
+            retryPendingIntent(app, PendingIntent.FLAG_NO_CREATE)?.let { pending ->
+                app.getSystemService(AlarmManager::class.java)?.cancel(pending)
+                pending.cancel()
+            }
+        } catch (_: RuntimeException) {
+        }
     }
 
     /**
@@ -113,16 +122,22 @@ object CentliResurrect {
      * 也不会被 Doze 的精确闹钟频率限制卡住。
      */
     fun scheduleRetry(context: Context, delayMs: Long = 60_000L) {
-        if (!CentliNotificationListener.isAutoCaptureEnabled(context)) return
+        if (!CentliNotificationListener.isAutoCaptureEnabled(context) ||
+            !CentliNotificationListener.isNotificationAccessGranted(context) ||
+            CentliNotificationListener.isConnectedNow()
+        ) return
         val app = context.applicationContext
         val am = app.getSystemService(AlarmManager::class.java) ?: return
-        val at = SystemClock.elapsedRealtime() + delayMs.coerceAtLeast(5_000L)
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, retryPendingIntent(app))
-            } else {
-                @Suppress("DEPRECATION")
-                am.set(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, retryPendingIntent(app))
+            // Repeated Activity/Service callbacks must not postpone an already pending alarm.
+            if (retryPendingIntent(app, PendingIntent.FLAG_NO_CREATE) != null) return
+            val pending = retryPendingIntent(app, PendingIntent.FLAG_ONE_SHOT) ?: return
+            val at = SystemClock.elapsedRealtime() + delayMs.coerceAtLeast(WATCHDOG_MIN_DELAY_MS)
+            try {
+                am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pending)
+            } catch (e: RuntimeException) {
+                pending.cancel()
+                throw e
             }
         } catch (e: Exception) {
             Log.w(TAG, "retry alarm failed", e)
@@ -145,14 +160,14 @@ object CentliResurrect {
         }
     }
 
-    private fun retryPendingIntent(context: Context): PendingIntent {
+    private fun retryPendingIntent(context: Context, flags: Int): PendingIntent? {
         val intent = Intent(context, CentliBootReceiver::class.java)
             .setAction(CentliBootReceiver.ACTION_WATCHDOG)
         return PendingIntent.getBroadcast(
             context,
             RETRY_REQUEST,
             intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            flags or PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE,
         )
     }
 
@@ -173,7 +188,7 @@ object CentliResurrect {
 /**
  * 周期复活任务：每次触发只做两件事——重绑通知监听、确认心跳还在。
  *
- * 不做长任务，因此不需要 `jobFinished(params, true)` 重试；失败下次周期再来。
+ * 绑定检查不在 Job 回调内阻塞；失败下次周期再来。
  */
 class CentliResurrectJobService : JobService() {
     override fun onStartJob(params: JobParameters?): Boolean {
@@ -187,7 +202,6 @@ class CentliResurrectJobService : JobService() {
         } catch (e: Exception) {
             Log.w(TAG, "resurrect job failed", e)
         }
-        jobFinished(params, false)
         return false
     }
 

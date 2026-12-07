@@ -195,6 +195,7 @@ class RawNotification {
     required this.text,
     required this.whenMs,
     this.key,
+    this.postTimeMs,
   });
 
   final String pkg;
@@ -202,6 +203,9 @@ class RawNotification {
   final String text;
   final int whenMs;
   final String? key;
+
+  /// The Android OS post time, separate from the sender-defined receipt time.
+  final int? postTimeMs;
 
   String get fullText => '$title\n$text';
 
@@ -213,6 +217,7 @@ class RawNotification {
       whenMs:
           (m['when'] as num?)?.toInt() ?? DateTime.now().millisecondsSinceEpoch,
       key: m['key'] as String?,
+      postTimeMs: (m['postTime'] as num?)?.toInt(),
     );
   }
 }
@@ -251,8 +256,51 @@ class ParseResult {
 const kAmountRegex =
     r'(?:(?:USD|EUR|CNY|HKD|TWD|JPY)\s*|(?:¥|￥|\$|€))\s*([0-9]+(?:,[0-9]{3})*(?:\.[0-9]{1,2})?)';
 
+// Keep the stored template pattern above stable. The default parser can
+// recognize additional display formats without migrating users' rules.
+const _moneyNumber = r'[0-9]+(?:,[0-9]{3})*(?:\.[0-9]{1,2})?';
+const _currencyCode = r'USD|EUR|CNY|HKD|TWD|JPY|RMB';
+const _currencySymbol = r'人民币|HK\$|NT\$|US\$|[¥￥$€]';
+const _currencyPrefix =
+    '(?:$_currencyCode)(?:\\s*(?:$_currencySymbol))?|$_currencySymbol';
+final _defaultAmountRegex = RegExp(
+  '(?:$_currencyPrefix)\\s*($_moneyNumber)',
+  caseSensitive: false,
+);
+final _currencyAtEnd = RegExp('($_currencyPrefix)\\s*\$', caseSensitive: false);
+final _currencyCodeAtStart = RegExp('^(?:$_currencyCode)');
+
 /// Fallback when no currency symbol: number + 元 (e.g. 还款12.54元).
-const kAmountRegexYuan = r'([0-9]+(?:,[0-9]{3})*(?:\.[0-9]{1,2})?)\s*元';
+const kAmountRegexYuan = '($_moneyNumber)\\s*(?:元|圆|块)';
+
+const _strongAmountLabels =
+    r'本次支付|本次付款|实际支付|实际付款|实际扣款|实付金额|实付款|实付|'
+    r'支付金额|付款金额|扣款金额|消费金额|转账金额|收款金额|退款金额|到账金额|收入金额|支出金额';
+final _amountLabel = RegExp(
+  '($_strongAmountLabels)|'
+  r'(已付款|已支付|已扣款|付款成功|支付成功)|'
+  r'(余额|原价|优惠|立减|省下|应付|商品总价|商品金额|积分|返现)',
+);
+final _labeledAmount = RegExp(
+  '(?:$_strongAmountLabels)[ \\t]*[:：]?[ \\t]*($_moneyNumber)',
+);
+final _fullWidthAmountChar = RegExp(r'[０-９．＄　\u00a0\u202f]');
+final _fullWidthThousandsSeparator = RegExp(r'([0-9])，(?=[0-9]{3}(?![0-9]))');
+final _invalidAmountEnd = RegExp(r'^[0-9月日号时分秒年]|^[.,:/-][0-9]');
+final _invalidAmountStart = RegExp(r'[0-9.]$|[0-9][,:/-]$');
+
+/// Preserve text and offsets for custom rules and storage; normalize only the
+/// working amount string. A full-width Chinese comma is otherwise punctuation.
+String _normalizeAmountText(String text) => text
+    .replaceAllMapped(_fullWidthAmountChar, (m) {
+      final code = m[0]!.codeUnitAt(0);
+      return code >= 0xFF10 && code <= 0xFF19 ||
+              code == 0xFF0E ||
+              code == 0xFF04
+          ? String.fromCharCode(code - 0xFEE0)
+          : ' ';
+    })
+    .replaceAllMapped(_fullWidthThousandsSeparator, (m) => '${m[1]},');
 
 /// 标题关键词（只看标题，正文不参与过滤）。
 ///
@@ -549,104 +597,111 @@ ParseExplainResult explainNotificationParse(
 
   for (final t in matchedPkgs) {
     final label = t.displayName;
-    if (t.id.startsWith('distill_excl_')) {
+    try {
+      if (t.id.startsWith('distill_excl_')) {
+        final keywordText = t.keywordText(raw);
+        final where = t.matchesTitleOnly ? '标题' : '标题+正文';
+        final must = t.mustContainRegex?.trim() ?? '';
+        if (must.isNotEmpty && notiRegex(must).hasMatch(keywordText)) {
+          steps.add('「$label」$where命中排除规则 mustContainRegex → 丢弃');
+          return ParseExplainResult(
+            result: ParseResult(
+              ok: false,
+              happenAt: when,
+              currency: 'CNY',
+              templateId: t.id,
+            ),
+            reason: '命中排除规则「$label」',
+            steps: steps,
+          );
+        }
+        steps.add('「$label」$where未命中排除关键词（继续）');
+        continue;
+      }
+      if (t.titleRegex != null &&
+          !notiRegex(t.titleRegex!).hasMatch(raw.title)) {
+        steps.add('「$label」标题未匹配 titleRegex');
+        continue;
+      }
       final keywordText = t.keywordText(raw);
       final where = t.matchesTitleOnly ? '标题' : '标题+正文';
-      final must = t.mustContainRegex?.trim() ?? '';
-      if (must.isNotEmpty && notiRegex(must).hasMatch(keywordText)) {
-        steps.add('「$label」$where命中排除规则 mustContainRegex → 丢弃');
-        return ParseExplainResult(
-          result: ParseResult(
-            ok: false,
-            happenAt: when,
-            currency: 'CNY',
-            templateId: t.id,
-          ),
-          reason: '命中排除规则「$label」',
-          steps: steps,
+      final body = raw.fullText;
+      if (t.excludeTextRegex != null &&
+          notiRegex(t.excludeTextRegex!).hasMatch(keywordText)) {
+        steps.add('「$label」$where命中排除词 excludeTextRegex');
+        continue;
+      }
+      var gated =
+          t.mustContainRegex == null ||
+          notiRegex(t.mustContainRegex!).hasMatch(keywordText);
+      if (!gated &&
+          t.matchesTitleOnly &&
+          isGenericNotificationTitle(raw.title) &&
+          t.mustContainRegex != null &&
+          notiRegex(t.mustContainRegex!).hasMatch(body) &&
+          (t.excludeTextRegex == null ||
+              !notiRegex(t.excludeTextRegex!).hasMatch(body)) &&
+          _extractAmount(body, t.amountRegex, t.defaultCurrency) != null) {
+        gated = true;
+        steps.add('「$label」标题为壳文案，改用正文门控（含金额）');
+      }
+      if (!gated) {
+        steps.add(
+          t.matchesTitleOnly
+              ? '「$label」$where未含必须关键词 mustContainRegex（只看标题）'
+              : '「$label」$where未含必须关键词 mustContainRegex',
+        );
+        continue;
+      }
+
+      final extracted = _extractAmount(body, t.amountRegex, t.defaultCurrency);
+      String? merchant;
+      if (t.merchantFromTitle && raw.title.trim().isNotEmpty) {
+        merchant = raw.title.trim();
+        if (t.merchantRegex != null) {
+          final m = notiRegex(t.merchantRegex!).firstMatch(raw.title);
+          if (m != null) merchant = (m.group(1) ?? merchant).trim();
+        }
+      } else if (t.merchantRegex != null) {
+        final m = notiRegex(t.merchantRegex!).firstMatch(body);
+        if (m != null) merchant = (m.group(1) ?? '').trim();
+      }
+
+      final inferDirection = t.matchesTitleOnly || t.id == 'boc_zh';
+      final directionHint = inferDirection
+          ? inferCaptureDirectionHint(title: raw.title, text: raw.text)
+          : NotiTemplate.normalizeDirection(t.direction);
+      final direction = directionHint ?? 'out';
+      final result = ParseResult(
+        amountMinor: extracted?.minor,
+        currency: extracted?.currency ?? t.defaultCurrency,
+        merchant: merchant?.isEmpty == true ? null : merchant,
+        happenAt: when,
+        ok: extracted != null && extracted.certain && directionHint != null,
+        templateId: t.id,
+        accountHint: t.defaultAccountHint,
+        direction: direction,
+        directionCertain: directionHint != null,
+      );
+      steps.add('命中「$label」(${t.id})');
+      if (t.matchesTitleOnly) {
+        steps.add(
+          directionHint == null ? '收支方向不明确 → 需要核对' : '收支由通知内容判定 → $direction',
         );
       }
-      steps.add('「$label」$where未命中排除关键词（继续）');
-      continue;
+      final reason = extracted == null
+          ? '已匹配规则，但未解析出唯一金额'
+          : !extracted.certain
+          ? '通知中有多个金额，无法确认实际交易金额'
+          : directionHint == null
+          ? '无法确认收支方向，需要核对'
+          : '解析成功';
+      return ParseExplainResult(result: result, reason: reason, steps: steps);
+    } on FormatException {
+      steps.add('「$label」正则或金额捕获组无效（继续检查其他规则）');
+    } on RangeError {
+      steps.add('「$label」捕获组无效（继续检查其他规则）');
     }
-    if (t.titleRegex != null && !notiRegex(t.titleRegex!).hasMatch(raw.title)) {
-      steps.add('「$label」标题未匹配 titleRegex');
-      continue;
-    }
-    final keywordText = t.keywordText(raw);
-    final where = t.matchesTitleOnly ? '标题' : '标题+正文';
-    final body = raw.fullText;
-    if (t.excludeTextRegex != null &&
-        notiRegex(t.excludeTextRegex!).hasMatch(keywordText)) {
-      steps.add('「$label」$where命中排除词 excludeTextRegex');
-      continue;
-    }
-    var gated =
-        t.mustContainRegex == null ||
-        notiRegex(t.mustContainRegex!).hasMatch(keywordText);
-    if (!gated &&
-        t.matchesTitleOnly &&
-        isGenericNotificationTitle(raw.title) &&
-        t.mustContainRegex != null &&
-        notiRegex(t.mustContainRegex!).hasMatch(body) &&
-        (t.excludeTextRegex == null ||
-            !notiRegex(t.excludeTextRegex!).hasMatch(body)) &&
-        _extractAmount(body, t.amountRegex, t.defaultCurrency) != null) {
-      gated = true;
-      steps.add('「$label」标题为壳文案，改用正文门控（含金额）');
-    }
-    if (!gated) {
-      steps.add(
-        t.matchesTitleOnly
-            ? '「$label」$where未含必须关键词 mustContainRegex（只看标题）'
-            : '「$label」$where未含必须关键词 mustContainRegex',
-      );
-      continue;
-    }
-
-    final extracted = _extractAmount(body, t.amountRegex, t.defaultCurrency);
-    String? merchant;
-    if (t.merchantFromTitle && raw.title.trim().isNotEmpty) {
-      merchant = raw.title.trim();
-      if (t.merchantRegex != null) {
-        final m = notiRegex(t.merchantRegex!).firstMatch(raw.title);
-        if (m != null) merchant = (m.group(1) ?? merchant).trim();
-      }
-    } else if (t.merchantRegex != null) {
-      final m = notiRegex(t.merchantRegex!).firstMatch(body);
-      if (m != null) merchant = (m.group(1) ?? '').trim();
-    }
-
-    final inferDirection = t.matchesTitleOnly || t.id == 'boc_zh';
-    final directionHint = inferDirection
-        ? inferCaptureDirectionHint(title: raw.title, text: raw.text)
-        : NotiTemplate.normalizeDirection(t.direction);
-    final direction = directionHint ?? 'out';
-    final result = ParseResult(
-      amountMinor: extracted?.minor,
-      currency: extracted?.currency ?? t.defaultCurrency,
-      merchant: merchant?.isEmpty == true ? null : merchant,
-      happenAt: when,
-      ok: extracted != null && extracted.certain && directionHint != null,
-      templateId: t.id,
-      accountHint: t.defaultAccountHint,
-      direction: direction,
-      directionCertain: directionHint != null,
-    );
-    steps.add('命中「$label」(${t.id})');
-    if (t.matchesTitleOnly) {
-      steps.add(
-        directionHint == null ? '收支方向不明确 → 需要核对' : '收支由通知内容判定 → $direction',
-      );
-    }
-    final reason = extracted == null
-        ? '已匹配规则，但未解析出唯一金额'
-        : !extracted.certain
-        ? '通知中有多个金额，无法确认实际交易金额'
-        : directionHint == null
-        ? '无法确认收支方向，需要核对'
-        : '解析成功';
-    return ParseExplainResult(result: result, reason: reason, steps: steps);
   }
 
   steps.add('所有候选规则均未通过');
@@ -668,56 +723,67 @@ class _ExtractedAmount {
   final bool certain;
 }
 
-/// Detect currency from symbol / code near the matched amount (P1: $/€).
+/// Read a currency marker immediately adjoining this value. A symbol
+/// belonging to a preceding price must never determine this one's currency.
 String detectCurrencyNearMatch(String body, RegExpMatch m, String fallback) {
-  final start = m.start;
-  final end = m.end;
-  final windowStart = start > 12 ? start - 12 : 0;
-  final window = body.substring(windowStart, end);
   final matched = m.group(0) ?? '';
-
-  if (window.contains('€') ||
-      matched.contains('€') ||
-      RegExp(r'\bEUR\b', caseSensitive: false).hasMatch(window)) {
-    return 'EUR';
-  }
-  // Prefer explicit codes over bare $.
-  if (RegExp(r'\bUSD\b', caseSensitive: false).hasMatch(window) ||
-      matched.toUpperCase().contains('USD')) {
-    return 'USD';
-  }
-  if (RegExp(r'\bHKD\b', caseSensitive: false).hasMatch(window) ||
-      window.contains('HK\$') ||
-      matched.contains('HK\$')) {
-    return 'HKD';
-  }
-  if (RegExp(r'\bTWD\b', caseSensitive: false).hasMatch(window) ||
-      window.contains('NT\$') ||
-      matched.contains('NT\$')) {
-    return 'TWD';
-  }
-  if (RegExp(r'\bJPY\b', caseSensitive: false).hasMatch(window)) {
-    return 'JPY';
-  }
-  if (window.contains('\$') || matched.contains('\$')) {
-    return 'USD';
-  }
-  if (window.contains('¥') ||
-      window.contains('￥') ||
-      RegExp(r'\bCNY\b', caseSensitive: false).hasMatch(window)) {
-    return fallback.isNotEmpty ? fallback : 'CNY';
-  }
-  return fallback;
+  final digits = m.groupCount == 0 ? null : m.group(1);
+  if (digits == null) return fallback;
+  final offset = matched.lastIndexOf(digits);
+  if (offset < 0) return fallback;
+  final numberStart = m.start + offset;
+  final numberEnd = numberStart + digits.length;
+  return _amountCurrency(
+    _normalizeAmountText(body),
+    m.start,
+    numberStart,
+    numberEnd,
+    m.end,
+    fallback,
+  );
 }
 
-typedef _RankedAmount = ({
+String _amountCurrency(
+  String body,
+  int start,
+  int numberStart,
+  int numberEnd,
+  int end,
+  String fallback,
+) {
+  // For a user regex that matches only the digits, also allow a directly
+  // adjacent marker just outside the match. Do not span punctuation or words.
+  final startOfPrefix = start > 8 ? start - 8 : 0;
+  final beforeNumber = body.substring(startOfPrefix, numberStart);
+  final marker = _currencyAtEnd.firstMatch(beforeNumber)?[1]?.toUpperCase();
+  final code = marker == null
+      ? null
+      : _currencyCodeAtStart.firstMatch(marker)?[0];
+  if (code != null) return code == 'RMB' ? 'CNY' : code;
+  return switch (marker) {
+    '€' => 'EUR',
+    r'HK$' => 'HKD',
+    r'NT$' => 'TWD',
+    r'US$' || r'$' => 'USD',
+    '人民币' => 'CNY',
+    '¥' || '￥' => fallback == 'JPY' ? 'JPY' : 'CNY',
+    _ => switch (body.substring(numberEnd, end).trim()) {
+      '元' || '块' || '圆' => 'CNY',
+      _ => fallback,
+    },
+  };
+}
+
+typedef _AmountMatch = ({
   int start,
   int end,
+  int numberStart,
   int minor,
   String currency,
-  int score,
-  bool nearExcluded,
+  int priority,
 });
+
+typedef _RankedAmount = ({int start, int minor, String currency, int score});
 
 _ExtractedAmount? _extractAmount(
   String body,
@@ -727,12 +793,11 @@ _ExtractedAmount? _extractAmount(
   final ranked = _rankAmounts(body, amountRegex, defaultCcy);
   if (ranked.isEmpty) return null;
   final best = ranked.first;
-  final equallyRanked = ranked.where(
-    (candidate) => candidate.score == best.score,
+  final ambiguous = ranked.any(
+    (candidate) =>
+        candidate.score == best.score &&
+        (candidate.minor != best.minor || candidate.currency != best.currency),
   );
-  final ambiguous =
-      equallyRanked.map((candidate) => candidate.minor).toSet().length > 1;
-  if (best.score < 0) return null;
   return _ExtractedAmount(
     minor: best.minor,
     currency: best.currency,
@@ -749,10 +814,10 @@ List<({int minor, String currency})> notificationAmountCandidates(
   String defaultCcy = 'CNY',
   int max = 5,
 }) {
+  if (max <= 0) return const [];
   final body = '$title\n$text';
   final out = <({int minor, String currency})>[];
   for (final r in _rankAmounts(body, kAmountRegex, defaultCcy)) {
-    if (r.score < 0 || r.nearExcluded || r.minor <= 0) continue;
     if (out.any((x) => x.minor == r.minor && x.currency == r.currency)) {
       continue;
     }
@@ -763,99 +828,120 @@ List<({int minor, String currency})> notificationAmountCandidates(
 }
 
 List<_RankedAmount> _rankAmounts(
-  String body,
+  String original,
   String amountRegex,
   String defaultCcy,
 ) {
-  final candidates =
-      <_RankedAmount>[];
+  final body = _normalizeAmountText(original);
+  final candidates = <_AmountMatch>[];
 
-  void collect(String pattern) {
-    final re = RegExp(pattern);
-    for (final m in re.allMatches(body)) {
-      // Skip date fragments like 10月 / 15日 even if somehow matched.
-      final end = m.end;
-      final after = end < body.length ? body.substring(end, end + 1) : '';
-      if (after.isNotEmpty && RegExp(r'[月日号时分秒]').hasMatch(after)) {
+  void collect(RegExp pattern, String input, int priority) {
+    for (final m in pattern.allMatches(input)) {
+      if (m.groupCount == 0) {
+        throw const FormatException('金额规则没有捕获组');
+      }
+      final digits = m[1];
+      if (digits == null || digits.isEmpty) continue;
+      final offset = m[0]!.lastIndexOf(digits);
+      if (offset < 0) continue;
+      final numberStart = m.start + offset;
+      final numberEnd = numberStart + digits.length;
+      // Do not truncate malformed decimals or capture a date/ID fragment.
+      final before = body.substring(
+        numberStart < 2 ? 0 : numberStart - 2,
+        numberStart,
+      );
+      final afterEnd = numberEnd + 2;
+      final after = body.substring(
+        numberEnd,
+        afterEnd > body.length ? body.length : afterEnd,
+      );
+      if (_invalidAmountStart.hasMatch(before) ||
+          _invalidAmountEnd.hasMatch(after)) {
         continue;
       }
-      final raw = (m.group(1) ?? '').replaceAll(',', '');
-      final major = double.tryParse(raw);
-      if (major == null) continue;
-      final ccy = detectCurrencyNearMatch(body, m, defaultCcy);
+      final major = double.tryParse(
+        body.substring(numberStart, numberEnd).replaceAll(',', ''),
+      );
+      if (major == null || !major.isFinite || major <= 0) continue;
+      final ccy = _amountCurrency(
+        body,
+        m.start,
+        numberStart,
+        numberEnd,
+        m.end,
+        defaultCcy,
+      );
+      final minor = toMinor(ccy, major);
+      // The Android review UI stores amount candidates as signed 32-bit Ints.
+      if (minor <= 0 || minor > 0x7fffffff) continue;
       candidates.add((
         start: m.start,
         end: m.end,
-        minor: toMinor(ccy, major),
+        numberStart: numberStart,
+        minor: minor,
         currency: ccy,
-        score: 0,
-        nearExcluded: false,
+        priority: priority,
       ));
     }
   }
 
-  collect(amountRegex);
-  collect(kAmountRegexYuan);
+  final useDefault = amountRegex == kAmountRegex;
+  collect(
+    useDefault ? _defaultAmountRegex : notiRegex(amountRegex),
+    useDefault ? body : original,
+    0,
+  );
+  collect(notiRegex(kAmountRegexYuan), body, 1);
+  if (useDefault) collect(_labeledAmount, body, 2);
   if (candidates.isEmpty) return const [];
 
-  candidates.sort((a, b) => a.start.compareTo(b.start));
-  final unique =
-      <_RankedAmount>[];
+  candidates.sort((a, b) {
+    final byStart = a.start.compareTo(b.start);
+    return byStart != 0 ? byStart : a.priority.compareTo(b.priority);
+  });
+  final unique = <_AmountMatch>[];
   for (final candidate in candidates) {
-    if (unique.any((item) => item.start == candidate.start)) continue;
-    unique.add(candidate);
+    if (unique.isEmpty || unique.last.end <= candidate.start) {
+      unique.add(candidate);
+      continue;
+    }
+    // ¥12.50元 is one amount. Keep the explicit currency and reserve the
+    // whole span so following label scans never start inside a match.
+    final previous = unique.last;
+    final preferred = previous.priority <= candidate.priority
+        ? previous
+        : candidate;
+    unique[unique.length - 1] = (
+      start: previous.start,
+      end: previous.end >= candidate.end ? previous.end : candidate.end,
+      numberStart: preferred.numberStart,
+      minor: preferred.minor,
+      currency: preferred.currency,
+      priority: preferred.priority,
+    );
   }
 
-  // Interpret each amount against the text since the previous amount. A broad
-  // sliding window lets a later "实付" label incorrectly bless an earlier
-  // discount or balance value.
-  final ranked =
-      <_RankedAmount>[];
+  final ranked = <_RankedAmount>[];
   var previousEnd = 0;
   for (final candidate in unique) {
-    final context = body.substring(previousEnd, candidate.start);
-    final labels = RegExp(
-      r'本次支付|本次付款|实际支付|实际付款|实际扣款|实付金额|实付款|实付|支付金额|付款金额|扣款金额|消费金额|转账金额|收款金额|退款金额|到账金额|收入金额|支出金额|已付款|已支付|已扣款|付款成功|支付成功',
-    ).allMatches(context).toList(growable: false);
-    final label = labels.isEmpty ? null : labels.last.group(0);
-    final excludeRe = RegExp(r'余额|原价|优惠|立减|省下|应付|商品总价|商品金额|积分|返现');
-    final excluded = excludeRe.hasMatch(context);
-    final nearExcluded = excludeRe.hasMatch(
-      labels.isEmpty ? context : context.substring(labels.last.end),
-    );
-    final score = excluded && label == null
-        ? -4
-        : switch (label) {
-            '本次支付' ||
-            '本次付款' ||
-            '实际支付' ||
-            '实际付款' ||
-            '实际扣款' ||
-            '实付金额' ||
-            '实付款' ||
-            '实付' ||
-            '支付金额' ||
-            '付款金额' ||
-            '扣款金额' ||
-            '消费金额' ||
-            '转账金额' ||
-            '收款金额' ||
-            '退款金额' ||
-            '到账金额' ||
-            '收入金额' ||
-            '支出金额' => 8,
-            '已付款' || '已支付' || '已扣款' || '付款成功' || '支付成功' => 4,
-            _ => excluded ? -4 : 0,
-          };
+    // The nearest label wins: 「支付金额：优惠」 is not an amount to book,
+    // whereas 「优惠后实付」 is. Separate candidates cannot borrow labels.
+    final label = _amountLabel
+        .allMatches(body.substring(previousEnd, candidate.numberStart))
+        .lastOrNull;
+    previousEnd = candidate.end;
+    if (label?[3] != null) continue;
     ranked.add((
       start: candidate.start,
-      end: candidate.end,
       minor: candidate.minor,
       currency: candidate.currency,
-      score: score,
-      nearExcluded: nearExcluded,
+      score: label?[1] != null
+          ? 8
+          : label?[2] != null
+          ? 4
+          : 0,
     ));
-    previousEnd = candidate.end;
   }
 
   ranked.sort((a, b) {
@@ -866,14 +952,21 @@ List<_RankedAmount> _rankAmounts(
 }
 
 String dedupeKey(RawNotification raw, ParseResult r) {
-  // Content fingerprint so consecutive payments that reuse the same
-  // StatusBarNotification key (WeChat/Alipay) still create separate rows.
-  // tipKey uses Java String.hashCode (align NativeCaptureIngest).
-  final tip = '${raw.title}\n${raw.text}'.trim().replaceAll(RegExp(r'\s+'), '');
+  final nk = raw.key?.trim();
+  final postTime = raw.postTimeMs;
+  final content = raw.fullText;
+  if (nk != null && nk.isNotEmpty && postTime != null && postTime > 0) {
+    // Must stay identical to Android. The same posted event has one key even
+    // when it is caught up/retried or the background parser got another amount.
+    final compact = content.replaceAll(_stableCaptureWhitespace, '');
+    final hash = compact.isEmpty ? 'empty' : _javaStringHashHex(compact);
+    return '${raw.pkg}|post|$nk|$postTime|$hash';
+  }
+  // Legacy/test/import payloads do not have a system post time.
+  final tip = content.trim().replaceAll(RegExp(r'\s+'), '');
   final tipKey = tip.isEmpty ? 'empty' : _javaStringHashHex(tip);
   final amt = r.amountMinor?.toString() ?? 'na';
   final bucket = raw.whenMs ~/ 120000; // 2-minute window
-  final nk = raw.key?.trim();
   if (nk != null && nk.isNotEmpty) {
     return '${raw.pkg}|nk|$nk|$amt|$tipKey';
   }
@@ -885,6 +978,12 @@ String dedupeKey(RawNotification raw, ParseResult r) {
   // Include body hash so same amount within 2 minutes (two coffees) are distinct.
   return '${raw.pkg}|$amt|$bucket|$tipKey';
 }
+
+// Java and Dart disagree on which Unicode whitespace \s matches. Use the same
+// explicit character set for the stable post key in both runtimes.
+final _stableCaptureWhitespace = RegExp(
+  r'[\u0009-\u000D\u0020\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]+',
+);
 
 /// Java `String.hashCode` → lowercase hex (matches `Integer.toHexString`).
 String _javaStringHashHex(String s) {

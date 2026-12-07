@@ -34,14 +34,15 @@ void main() {
     required String title,
     required String text,
     String key = 'k1',
-  }) =>
-      {
-        'pkg': pkg,
-        'title': title,
-        'text': text,
-        'when': DateTime(2026, 10, 20, 12).millisecondsSinceEpoch,
-        'key': key,
-      };
+    int? postTime,
+  }) => {
+    'pkg': pkg,
+    'title': title,
+    'text': text,
+    'when': DateTime(2026, 10, 20, 12).millisecondsSinceEpoch,
+    'key': key,
+    'postTime': ?postTime,
+  };
 
   test('支付宝支付通知 → 写入待确认（金额/方向正确）', () async {
     final id = await NotificationIngestBridge.ingestRaw(
@@ -116,6 +117,70 @@ void main() {
     expect(first, isNotNull);
     expect(second, isNull, reason: '重复投递不应产生第二条');
     expect(await db.countPendingCaptures(ledgerId), 1);
+  });
+
+  test('已处理的通知不会因补抓重现，同内容新支付仍可入库', () async {
+    final firstPost = raw(
+      title: '支付成功',
+      text: '实付 ¥12.50元',
+      postTime: 1800000000000,
+    );
+    final firstId = await NotificationIngestBridge.ingestRaw(db, firstPost);
+    expect(firstId, isNotNull);
+    await db.ignorePendingCapture(firstId!);
+
+    final replay = await NotificationIngestBridge.ingestRaw(db, firstPost);
+    expect(replay, isNull);
+    expect(await db.countPendingCaptures(ledgerId), 0);
+
+    final secondPost = {...firstPost, 'postTime': 1800000000234};
+    final results = await Future.wait([
+      NotificationIngestBridge.ingestRaw(db, secondPost),
+      NotificationIngestBridge.ingestRaw(db, secondPost),
+    ]);
+    expect(results.whereType<String>(), hasLength(1));
+    expect(await db.countPendingCaptures(ledgerId), 1);
+  });
+
+  test('真实数据库错误不被当作重复通知确认', () async {
+    await db.customStatement('''
+      CREATE TRIGGER fail_capture_for_test BEFORE INSERT ON pending_captures
+      BEGIN SELECT RAISE(FAIL, 'test capture write failure'); END
+    ''');
+    final payload = raw(
+      title: '支付成功',
+      text: '实付 ¥12.50元',
+      postTime: 1800000000000,
+    );
+
+    await expectLater(
+      NotificationIngestBridge.ingestRaw(db, payload),
+      throwsA(
+        predicate(
+          (Object error) =>
+              error.toString().contains('test capture write failure'),
+        ),
+      ),
+    );
+    expect(await db.countPendingCaptures(ledgerId), 0);
+
+    await db.customStatement('DROP TRIGGER fail_capture_for_test');
+    expect(await NotificationIngestBridge.ingestRaw(db, payload), isNotNull);
+    expect(await db.countPendingCaptures(ledgerId), 1);
+  });
+
+  test('没有初始化账本时仍保留已排队通知', () async {
+    await db.setSetting('current_ledger_id', '');
+    final payload = {
+      ...raw(title: '支付成功', text: '实付 ¥12.50元'),
+      '__centliQueueId': 'waiting-for-ledger',
+    };
+    await expectLater(
+      NotificationIngestBridge.ingestRaw(db, payload),
+      throwsStateError,
+    );
+    await db.setSetting('current_ledger_id', ledgerId);
+    expect(await NotificationIngestBridge.ingestRaw(db, payload), isNotNull);
   });
 
   test('AI 关闭时不会走模型：凭证齐全但开关为关也不该调用', () async {

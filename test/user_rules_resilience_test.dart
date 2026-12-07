@@ -163,6 +163,7 @@ void main() {
           mustContainRegex: '用户关键词',
           amountRegex: r'(\d+)',
           direction: 'in',
+          matchOn: 'title',
         ),
       ];
       final official = [
@@ -182,6 +183,7 @@ void main() {
       expect(merged.first.titleRegex, '标题');
       expect(merged.first.name, '官方名');
       expect(merged.first.direction, 'in');
+      expect(merged.first.matchOn, 'title');
     });
   });
 

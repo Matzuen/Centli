@@ -29,9 +29,7 @@ abstract final class NotificationIngestBridge {
     if (_started) return;
     _started = true;
 
-    await NotificationCaptureStub.bind(
-      onCapture: (raw) => ingestRaw(db, raw),
-    );
+    await NotificationCaptureStub.bind(onCapture: (raw) => ingestRaw(db, raw));
 
     // 监听开关以 native prefs 为准（磁贴也写这里），再回写 DB，避免双源漂移。
     final nativeOn = await NotificationCaptureStub.isAutoCaptureEnabled();
@@ -62,7 +60,10 @@ abstract final class NotificationIngestBridge {
     if (NotificationCaptureStub.supported) {
       final nativeOn = await NotificationCaptureStub.isAutoCaptureEnabled();
       if (nativeOn != dbOn) {
-        await db.setSetting('auto_capture_enabled', nativeOn ? 'true' : 'false');
+        await db.setSetting(
+          'auto_capture_enabled',
+          nativeOn ? 'true' : 'false',
+        );
       }
       if (!nativeOn) return null;
     } else if (!dbOn) {
@@ -70,7 +71,12 @@ abstract final class NotificationIngestBridge {
     }
 
     final ledgerId = await db.currentLedgerId();
-    if (ledgerId == null || ledgerId.isEmpty) return null;
+    if (ledgerId == null || ledgerId.isEmpty) {
+      if (raw['__centliQueueId'] != null) {
+        throw StateError('Notification capture is waiting for a ledger');
+      }
+      return null;
+    }
 
     final nativeIngested = raw['nativeIngested'] == true;
     final nativeDropped = raw['nativeDropped'] == true;
@@ -96,8 +102,8 @@ abstract final class NotificationIngestBridge {
     final excl = matchDistillExcludeRule(notification, templates);
     if (excl != null) {
       final localCapture = parseNotification(notification, templates);
-      final realPayment = localCapture.templateId != null &&
-          localCapture.amountMinor != null;
+      final realPayment =
+          localCapture.templateId != null && localCapture.amountMinor != null;
       if (!realPayment) {
         _touchHitSafely(excl.id);
         unawaited(
@@ -121,17 +127,12 @@ abstract final class NotificationIngestBridge {
 
     final reused = matchDistilledCaptureRule(notification, templates);
     if (reused != null) {
-      final id = await _ingestResolved(
-        db,
-        notification,
-        (
-          parse: reused,
-          fromAi: false,
-          exclude: false,
-          mustHint: null,
-        ),
-        skipInsert: nativeIngested,
-      );
+      final id = await _ingestResolved(db, notification, (
+        parse: reused,
+        fromAi: false,
+        exclude: false,
+        mustHint: null,
+      ), skipInsert: nativeIngested);
       // 匹配 ≠ 新建待确认：同通知已在待确认 / 刚确认过会走去重。
       unawaited(
         AiNotiTrace.recordForRaw(
@@ -144,16 +145,16 @@ abstract final class NotificationIngestBridge {
           detail: nativeIngested
               ? '金额 ${reused.amountMinor} · native 已入待确认'
               : (id != null
-                  ? '金额 ${reused.amountMinor} · 已入待确认'
-                  : '金额 ${reused.amountMinor} · 去重未新建'),
+                    ? '金额 ${reused.amountMinor} · 已入待确认'
+                    : '金额 ${reused.amountMinor} · 去重未新建'),
           recognition: formatLocalRecognition(
             reused,
             note: nativeIngested
                 ? '命中 AI 捕获规则（native 已落库）'
                 : (id != null
-                    ? '命中 AI 捕获规则，已写入待确认'
-                    : '命中 AI 捕获规则，但未新建待确认：'
-                        '待确认列表里已有同通知，或该通知键刚被确认/忽略过（去重）'),
+                      ? '命中 AI 捕获规则，已写入待确认'
+                      : '命中 AI 捕获规则，但未新建待确认：'
+                            '待确认列表里已有同通知，或该通知键刚被确认/忽略过（去重）'),
           ),
         ),
       );
@@ -164,8 +165,8 @@ abstract final class NotificationIngestBridge {
 
     if (resolved.exclude) {
       final localCapture = parseNotification(notification, templates);
-      final realPayment = localCapture.templateId != null &&
-          localCapture.amountMinor != null;
+      final realPayment =
+          localCapture.templateId != null && localCapture.amountMinor != null;
       if (realPayment) {
         unawaited(
           AiNotiTrace.recordForRaw(
@@ -178,17 +179,12 @@ abstract final class NotificationIngestBridge {
             ),
           ),
         );
-        return _ingestResolved(
-          db,
-          notification,
-          (
-            parse: localCapture,
-            fromAi: false,
-            exclude: false,
-            mustHint: null,
-          ),
-          skipInsert: nativeIngested,
-        );
+        return _ingestResolved(db, notification, (
+          parse: localCapture,
+          fromAi: false,
+          exclude: false,
+          mustHint: null,
+        ), skipInsert: nativeIngested);
       }
       if (resolved.fromAi) {
         _distillSafely(
@@ -219,12 +215,8 @@ abstract final class NotificationIngestBridge {
   static Future<String?> _ingestResolved(
     CentliDatabase db,
     RawNotification notification,
-    ({
-      ParseResult parse,
-      bool fromAi,
-      bool exclude,
-      String? mustHint,
-    }) resolved, {
+    ({ParseResult parse, bool fromAi, bool exclude, String? mustHint})
+    resolved, {
     bool skipInsert = false,
   }) async {
     final ledgerId = await db.currentLedgerId();
@@ -245,10 +237,7 @@ abstract final class NotificationIngestBridge {
           raw: notification,
           kind: AiNotiTraceKinds.localDrop,
           detail: 'weak',
-          recognition: formatLocalRecognition(
-            parsed,
-            note: '弱信号 / 无金额 · 已忽略',
-          ),
+          recognition: formatLocalRecognition(parsed, note: '弱信号 / 无金额 · 已忽略'),
         ),
       );
       if (!skipInsert) {
@@ -266,10 +255,7 @@ abstract final class NotificationIngestBridge {
           raw: notification,
           kind: AiNotiTraceKinds.localDrop,
           detail: 'no_template',
-          recognition: formatLocalRecognition(
-            parsed,
-            note: '未命中本地模板 · 已忽略',
-          ),
+          recognition: formatLocalRecognition(parsed, note: '未命中本地模板 · 已忽略'),
         ),
       );
       if (!skipInsert) {
@@ -286,25 +272,23 @@ abstract final class NotificationIngestBridge {
     final currency = parsed.currency ?? 'CNY';
     String? id;
     if (!skipInsert) {
-      try {
-        id = await db.ingestParsedNotification(
-          ledgerId: ledgerId,
-          sourcePkg: notification.pkg,
-          rawTitle: notification.title,
-          rawText: notification.text,
-          dedupeKey: key,
-          amountMinor: parsed.amountMinor,
-          currency: currency,
-          merchant: parsed.merchant,
-          happenAt:
-              parsed.happenAt?.millisecondsSinceEpoch ?? notification.whenMs,
-          parseOk: parsed.ok,
-          accountHint: parsed.accountHint,
-          direction: parsed.direction,
-        );
-      } catch (e) {
-        return null;
-      }
+      // Only a blank/deduped notification returns null. A database error must
+      // reach the capture handler so a persisted queue entry is kept for retry.
+      id = await db.ingestParsedNotification(
+        ledgerId: ledgerId,
+        sourcePkg: notification.pkg,
+        rawTitle: notification.title,
+        rawText: notification.text,
+        dedupeKey: key,
+        amountMinor: parsed.amountMinor,
+        currency: currency,
+        merchant: parsed.merchant,
+        happenAt:
+            parsed.happenAt?.millisecondsSinceEpoch ?? notification.whenMs,
+        parseOk: parsed.ok,
+        accountHint: parsed.accountHint,
+        direction: parsed.direction,
+      );
     }
 
     // 命中计数跟「规则是否匹配」走，不跟「是否新建待确认」走。
@@ -367,10 +351,7 @@ abstract final class NotificationIngestBridge {
         raw: raw,
         kind: AiNotiTraceKinds.distillSkipped,
         detail: '捕获规则未写入（校验失败或无 mustHint）',
-        recognition: formatLocalRecognition(
-          parsed,
-          note: '反写捕获规则失败',
-        ),
+        recognition: formatLocalRecognition(parsed, note: '反写捕获规则失败'),
       );
       return null;
     }
@@ -444,7 +425,8 @@ abstract final class NotificationIngestBridge {
           raw: raw,
           kind: AiNotiTraceKinds.aiFailed,
           detail: '本地已入账；后台 AI 无结果',
-          recognition: llm?.recognitionSummary() ??
+          recognition:
+              llm?.recognitionSummary() ??
               formatLocalRecognition(local, note: '后台 AI 无返回'),
         );
         return null;
@@ -455,7 +437,8 @@ abstract final class NotificationIngestBridge {
           kind: AiNotiTraceKinds.aiCalledExclude,
           detail: '本地已按支付入账，不学排除（避免误伤）',
           ruleName: llm.mustHint,
-          recognition: '${llm.recognitionSummary()}\n'
+          recognition:
+              '${llm.recognitionSummary()}\n'
               '（本地已入账，不学排除）',
         );
         return null;
@@ -476,12 +459,9 @@ abstract final class NotificationIngestBridge {
   }
 
   static Future<
-      ({
-        ParseResult parse,
-        bool fromAi,
-        bool exclude,
-        String? mustHint,
-      })> _resolveParse(
+    ({ParseResult parse, bool fromAi, bool exclude, String? mustHint})
+  >
+  _resolveParse(
     CentliDatabase db,
     RawNotification notification,
     List<NotiTemplate> templates,
@@ -501,17 +481,8 @@ abstract final class NotificationIngestBridge {
       // Flag via mustHint sentinel? Better: return and let ingest hook.
       // We attach a side-channel by scheduling here after a microtask that
       // ingest will also schedule — schedule distill here is fine (parallel).
-      _backgroundDistillFromLocal(
-        db: db,
-        raw: notification,
-        local: local,
-      );
-      return (
-        parse: local,
-        fromAi: false,
-        exclude: false,
-        mustHint: null,
-      );
+      _backgroundDistillFromLocal(db: db, raw: notification, local: local);
+      return (parse: local, fromAi: false, exclude: false, mustHint: null);
     }
 
     try {
@@ -522,10 +493,7 @@ abstract final class NotificationIngestBridge {
             raw: notification,
             kind: AiNotiTraceKinds.aiOff,
             detail: '无本地金额匹配 · 仅本地规则',
-            recognition: formatLocalRecognition(
-              local,
-              note: '未开 AI 识别通知',
-            ),
+            recognition: formatLocalRecognition(local, note: '未开 AI 识别通知'),
           ),
         );
       } else if (isLlmParseRateLimited()) {
@@ -558,7 +526,8 @@ abstract final class NotificationIngestBridge {
             ),
           );
           return (
-            parse: llm.parse ??
+            parse:
+                llm.parse ??
                 ParseResult(
                   ok: false,
                   happenAt: DateTime.fromMillisecondsSinceEpoch(
@@ -602,12 +571,7 @@ abstract final class NotificationIngestBridge {
         ),
       );
     }
-    return (
-      parse: local,
-      fromAi: false,
-      exclude: false,
-      mustHint: null,
-    );
+    return (parse: local, fromAi: false, exclude: false, mustHint: null);
   }
 
   static Future<void> _showLocalPendingPush({

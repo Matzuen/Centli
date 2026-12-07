@@ -642,6 +642,81 @@ void main() {
   });
 
   group('notificationAmountCandidates', () {
+    RawNotification payment(String body, {String title = '支付成功'}) =>
+        RawNotification(
+          pkg: 'com.tencent.mm',
+          title: title,
+          text: body,
+          whenMs: 1,
+        );
+
+    test('coalesces overlapping symbol and yuan suffixes before ranking', () {
+      final raw = payment('原价 ¥15.00元，实付 ¥12.50元，余额 ¥300.00元');
+      final result = parseNotification(raw);
+      expect(result.ok, isTrue);
+      expect(result.amountMinor, 1250);
+      expect(explainNotificationParse(raw).result.amountMinor, 1250);
+      expect(notificationAmountCandidates(raw.title, raw.text), [
+        (minor: 1250, currency: 'CNY'),
+      ]);
+    });
+
+    test('a discount label nearer the number overrides a payment label', () {
+      final raw = payment('支付金额：优惠 ¥3.00');
+      expect(parseNotification(raw).amountMinor, isNull);
+      expect(explainNotificationParse(raw).result.ok, isFalse);
+      expect(notificationAmountCandidates(raw.title, raw.text), isEmpty);
+    });
+
+    test('keeps equally ranked currency amounts separate for review', () {
+      final raw = payment(r'消费金额 €12.00，支付金额 US$12.00');
+      final result = parseNotification(raw);
+      expect(result.ok, isFalse);
+      expect(explainNotificationParse(raw).reason, contains('多个金额'));
+      expect(notificationAmountCandidates(raw.title, raw.text), [
+        (minor: 1200, currency: 'EUR'),
+        (minor: 1200, currency: 'USD'),
+      ]);
+    });
+
+    test('supports full-width digits and thin spaces on wrapped notices', () {
+      final raw = payment('本次支付：￥\u202f１，２３４．５６ 元', title: '您有１条新通知');
+      final result = parseNotification(raw);
+      expect(result.templateId, 'wechat_zh');
+      expect(result.ok, isTrue);
+      expect(result.amountMinor, 123456);
+      expect(explainNotificationParse(raw).result.amountMinor, 123456);
+    });
+
+    test('does not truncate malformed decimals or date fragments', () {
+      final raw = payment('支付金额 ¥12.345元，交易日期 2026-10-17');
+      expect(parseNotification(raw).amountMinor, isNull);
+      expect(notificationAmountCandidates(raw.title, raw.text), isEmpty);
+    });
+
+    test('uses the nearer explicit currency rather than an older amount', () {
+      final raw = payment('原价 €99，实付 JPY ¥800');
+      final result = parseNotification(raw);
+      expect(result.ok, isTrue);
+      expect(result.currency, 'JPY');
+      expect(result.amountMinor, 800);
+    });
+
+    test(
+      'rejects a syntactically valid rule without an amount capture group',
+      () {
+        final raw = payment('实付 ¥28.00');
+        final builtin = builtinNotiTemplates().firstWhere(
+          (template) => template.id == 'wechat_zh',
+        );
+        final invalid = builtin.copyWith(amountRegex: r'¥[0-9.]+');
+        final result = parseNotification(raw, [invalid, builtin]);
+        expect(result.amountMinor, 2800);
+        final explained = explainNotificationParse(raw, [invalid, builtin]);
+        expect(explained.result.amountMinor, 2800);
+      },
+    );
+
     test('lists every equally plausible amount for user pick', () {
       final r = parseNotification(
         const RawNotification(
@@ -652,7 +727,10 @@ void main() {
         ),
       );
       expect(r.ok, isFalse);
-      final choices = notificationAmountCandidates('微信支付', '消费 ¥12.00，另 ¥30.50');
+      final choices = notificationAmountCandidates(
+        '微信支付',
+        '消费 ¥12.00，另 ¥30.50',
+      );
       expect(choices.map((c) => c.minor), [1200, 3050]);
     });
 

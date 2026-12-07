@@ -65,7 +65,7 @@ class CentliDatabase extends _$CentliDatabase {
   }
 
   @override
-  int get schemaVersion => 15;
+  int get schemaVersion => 16;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -221,6 +221,9 @@ WHERE pending_id IS NOT NULL
             // from-ledger; destination balances moved but that ledger's
             //流水列表 was empty. Backfill display mirrors.
             await backfillCrossLedgerTransferMirrors();
+          }
+          if (from < 16) {
+            await remapSeededCategoryIconsToIllustrations();
           }
           await _ensureQueryIndexes();
         },
@@ -576,7 +579,9 @@ WHERE pending_id IS NOT NULL
           id: newId(),
           ledgerId: ledgerId,
           name: outCats[i],
-          icon: Value(defaultIconKeyForCategoryName(outCats[i])),
+          icon: Value(
+            defaultIconKeyForCategoryName(outCats[i], kind: 'out'),
+          ),
           kind: 'out',
           sortOrder: Value(i),
           createdAt: ts,
@@ -591,7 +596,9 @@ WHERE pending_id IS NOT NULL
           id: newId(),
           ledgerId: ledgerId,
           name: inCats[i],
-          icon: Value(defaultIconKeyForCategoryName(inCats[i])),
+          icon: Value(
+            defaultIconKeyForCategoryName(inCats[i], kind: 'in'),
+          ),
           kind: 'in',
           sortOrder: Value(i),
           createdAt: ts,
@@ -634,12 +641,47 @@ WHERE pending_id IS NOT NULL
     await seedDefaultSubTransactionTypes();
   }
 
-  /// Fill icon keys for built-in categories/accounts that still have null icon.
+  static const _preV16TransferIconKey = 'transfer';
+  // Historical v3 defaults and v16 illustration targets. Keep these separate
+  // from current defaults so opening an older DB gives the original upgrade.
+  static const _v16CategoryIconKeys = <String, (String, String)>{
+    '餐饮': ('restaurant', 'illu_food_dining'),
+    '交通': ('directions_car', 'illu_travel_transport'),
+    '日用': ('shopping_bag', 'illu_home_shopping'),
+    '居住': ('home', 'illu_home_housing'),
+    '娱乐': ('sports_esports', 'illu_life_entertainment'),
+    '医疗': ('local_hospital', 'illu_care_medical'),
+    '教育': ('menu_book', 'illu_care_education'),
+    '其他': ('more_horiz', 'illu_money_other_expense'),
+    '工资': ('payments', 'illu_money_salary'),
+    '红包': ('red_packet', 'illu_money_red_packet'),
+    '理财': ('trending_up', 'illu_money_investment'),
+    '转账': (_preV16TransferIconKey, 'illu_money_transfer'),
+  };
+
+  /// v16: remap only the old Material default for each seeded category to
+  /// its historical illustration key. Later artwork is resolved on display.
+  Future<void> remapSeededCategoryIconsToIllustrations() async {
+    final cats = await select(categories).get();
+    for (final c in cats) {
+      final name = c.name.trim();
+      final keys = _v16CategoryIconKeys[name];
+      if (keys == null || (c.icon ?? '').trim() != keys.$1) continue;
+      final next = name == '其他' && c.kind.trim() == 'in'
+          ? 'illu_money_other_income'
+          : keys.$2;
+      await (update(categories)..where((t) => t.id.equals(c.id))).write(
+        CategoriesCompanion(icon: Value(next)),
+      );
+    }
+  }
+
+  /// v3: fill icon keys for built-in categories/accounts with no stored icon.
   Future<void> backfillDefaultIcons() async {
     final cats = await select(categories).get();
     for (final c in cats) {
       if ((c.icon ?? '').trim().isNotEmpty) continue;
-      final key = defaultIconKeyForCategoryName(c.name);
+      final key = _v16CategoryIconKeys[c.name.trim()]?.$1;
       if (key == null) continue;
       await (update(categories)..where((t) => t.id.equals(c.id))).write(
         CategoriesCompanion(icon: Value(key)),
@@ -773,6 +815,16 @@ WHERE pending_id IS NOT NULL
   Future<Category> seedDefaultTransferCategory(
     String ledgerId, {
     int? createdAt,
+  }) => _seedTransferCategory(
+    ledgerId,
+    createdAt: createdAt,
+    iconKey: defaultIconKeyForCategoryName('转账', kind: 'transfer'),
+  );
+
+  Future<Category> _seedTransferCategory(
+    String ledgerId, {
+    int? createdAt,
+    required String? iconKey,
   }) async {
     final ts = createdAt ?? nowMs();
     final id = newId();
@@ -781,7 +833,7 @@ WHERE pending_id IS NOT NULL
         id: id,
         ledgerId: ledgerId,
         name: '转账',
-        icon: Value(defaultIconKeyForCategoryName('转账')),
+        icon: Value(iconKey),
         kind: 'transfer',
         sortOrder: const Value(0),
         createdAt: ts,
@@ -792,7 +844,16 @@ WHERE pending_id IS NOT NULL
   }
 
   /// 若账本尚无可用转账分类，则补一条「转账」并返回。
-  Future<Category> ensureDefaultTransferCategory(String ledgerId) async {
+  Future<Category> ensureDefaultTransferCategory(String ledgerId) =>
+      _ensureTransferCategory(
+        ledgerId,
+        seedIconKey: defaultIconKeyForCategoryName('转账', kind: 'transfer'),
+      );
+
+  Future<Category> _ensureTransferCategory(
+    String ledgerId, {
+    required String? seedIconKey,
+  }) async {
     final existing = await (select(categories)
           ..where(
             (t) =>
@@ -816,14 +877,17 @@ WHERE pending_id IS NOT NULL
       }
       return existing.first;
     }
-    return seedDefaultTransferCategory(ledgerId);
+    return _seedTransferCategory(ledgerId, iconKey: seedIconKey);
   }
 
   /// v13：给已有账本补转账分类，并回填历史转账流水的 category_id。
   Future<void> ensureTransferCategoriesForAllLedgers() async {
     final all = await select(ledgers).get();
     for (final ledger in all) {
-      final cat = await ensureDefaultTransferCategory(ledger.id);
+      final cat = await _ensureTransferCategory(
+        ledger.id,
+        seedIconKey: _preV16TransferIconKey,
+      );
       await customStatement(
         'UPDATE transactions SET category_id = ? '
         "WHERE ledger_id = ? AND type = 'transfer' AND category_id IS NULL",
@@ -892,7 +956,9 @@ WHERE pending_id IS NOT NULL
           id: newId(),
           ledgerId: ledgerId,
           name: outCats[i],
-          icon: Value(defaultIconKeyForCategoryName(outCats[i])),
+          icon: Value(
+            defaultIconKeyForCategoryName(outCats[i], kind: 'out'),
+          ),
           kind: 'out',
           sortOrder: Value(i),
           createdAt: ts,
@@ -907,7 +973,9 @@ WHERE pending_id IS NOT NULL
           id: newId(),
           ledgerId: ledgerId,
           name: inCats[i],
-          icon: Value(defaultIconKeyForCategoryName(inCats[i])),
+          icon: Value(
+            defaultIconKeyForCategoryName(inCats[i], kind: 'in'),
+          ),
           kind: 'in',
           sortOrder: Value(i),
           createdAt: ts,
@@ -1516,7 +1584,10 @@ WHERE pending_id IS NOT NULL
         if (siblings.isNotEmpty) continue;
       }
 
-      final toCat = (await ensureDefaultTransferCategory(toLedgerId)).id;
+      final toCat = await _ensureTransferCategory(
+        toLedgerId,
+        seedIconKey: _preV16TransferIconKey,
+      );
       final happenAtMs = _sqlInt(r, 'happen_at');
       await insertManualTransaction(
         ledgerId: toLedgerId,
@@ -1525,7 +1596,7 @@ WHERE pending_id IS NOT NULL
         currency: r.read<String>('currency'),
         accountId: r.read<String>('account_id'),
         toAccountId: toAccountId,
-        categoryId: toCat,
+        categoryId: toCat.id,
         note: r.read<String?>('note'),
         tags: decodeTxnTags(r.read<String?>('tags')),
         happenAt: DateTime.fromMillisecondsSinceEpoch(happenAtMs, isUtc: true),
@@ -1938,7 +2009,7 @@ WHERE pending_id IS NOT NULL
         : siblings.map((c) => c.sortOrder).reduce((a, b) => a > b ? a : b) + 1;
     final iconKey = (icon ?? '').trim().isNotEmpty
         ? icon!.trim()
-        : defaultIconKeyForCategoryName(name);
+        : defaultIconKeyForCategoryName(name, kind: kind);
     await into(categories).insert(
       CategoriesCompanion.insert(
         id: newId(),
@@ -2949,15 +3020,20 @@ WHERE pending_id IS NOT NULL
     });
   }
 
-  /// True if a **pending** row already holds [key].
-  ///
-  /// Confirmed / ignored rows must not block forever — WeChat often reuses the
-  /// same [StatusBarNotification] key for later payments. Those rows retire
-  /// their key on confirm/ignore; this check only looks at live pending.
+  static bool _isStableCaptureKey(String key) {
+    final delimiter = key.indexOf('|');
+    return delimiter > 0 && key.startsWith('post|', delimiter + 1);
+  }
+
+  /// A stable OS post key identifies the same capture even after review.
+  /// Older keys can be reused by new payments, so only check live rows there.
   Future<bool> existsDedupeKey(String key) async {
+    final stable = _isStableCaptureKey(key);
     final row = await (select(pendingCaptures)
           ..where(
-            (t) => t.dedupeKey.equals(key) & t.status.equals('pending'),
+            (t) => stable
+                ? t.dedupeKey.equals(key)
+                : t.dedupeKey.equals(key) & t.status.equals('pending'),
           )
           ..limit(1))
         .getSingleOrNull();
@@ -2965,8 +3041,9 @@ WHERE pending_id IS NOT NULL
   }
 
   /// Free [dedupeKey] unique slot after confirm/ignore so the next payment
-  /// with the same notification key can create a new pending row.
+  /// with the same legacy notification key can create a new pending row.
   Future<void> _retireDedupeKey(String id, String oldKey) async {
+    if (_isStableCaptureKey(oldKey)) return;
     final retired = oldKey.startsWith('done|')
         ? oldKey
         : (oldKey.length <= 120 ? 'done|$id|$oldKey' : 'done|$id');
@@ -2982,6 +3059,7 @@ WHERE pending_id IS NOT NULL
   /// Legacy confirmed/ignored rows may still hold the live key (unique).
   /// Retire them so a new insert can proceed.
   Future<void> _retireInactiveDedupeKey(String key) async {
+    if (_isStableCaptureKey(key)) return;
     final rows = await (select(pendingCaptures)
           ..where(
             (t) =>
@@ -3149,33 +3227,31 @@ WHERE pending_id IS NOT NULL
 
     final ts = nowMs();
     final id = newId();
-    try {
-      await into(pendingCaptures).insert(
-        PendingCapturesCompanion.insert(
-          id: id,
-          ledgerId: ledgerId,
-          sourcePkg: sourcePkg,
-          rawTitle: Value(rawTitle),
-          rawText: rawText,
-          amountMinor: Value(amountMinor),
-          currency: Value(currency ?? 'CNY'),
-          note: Value(composeNote(merchant: merchant, note: null)),
-          happenAt: Value(happenAt ?? ts),
-          suggestedCategoryId: Value(suggestedCategory),
-          suggestedAccountId: Value(suggestedAccount),
-          status: 'pending',
-          dedupeKey: dedupeKey,
-          parseOk: Value(parseOk ? 1 : 0),
-          direction: Value(direction),
-          createdAt: ts,
-          updatedAt: ts,
-        ),
-      );
-    } catch (_) {
-      // Unique race / leftover key — treat as dedupe skip.
-      return null;
-    }
-    return id;
+    final inserted = await into(pendingCaptures).insertReturningOrNull(
+      PendingCapturesCompanion.insert(
+        id: id,
+        ledgerId: ledgerId,
+        sourcePkg: sourcePkg,
+        rawTitle: Value(rawTitle),
+        rawText: rawText,
+        amountMinor: Value(amountMinor),
+        currency: Value(currency ?? 'CNY'),
+        note: Value(composeNote(merchant: merchant, note: null)),
+        happenAt: Value(happenAt ?? ts),
+        suggestedCategoryId: Value(suggestedCategory),
+        suggestedAccountId: Value(suggestedAccount),
+        status: 'pending',
+        dedupeKey: dedupeKey,
+        parseOk: Value(parseOk ? 1 : 0),
+        direction: Value(direction),
+        createdAt: ts,
+        updatedAt: ts,
+      ),
+      // Only a concurrent insert with this dedupe key is safe to acknowledge.
+      // A locked/unavailable database must fail so the capture can be retried.
+      onConflict: DoNothing(target: [pendingCaptures.dedupeKey]),
+    );
+    return inserted?.id;
   }
 
 

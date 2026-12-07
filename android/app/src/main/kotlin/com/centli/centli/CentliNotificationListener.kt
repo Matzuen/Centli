@@ -1,22 +1,25 @@
 package com.centli.centli
 
 import android.app.Notification
+import android.app.NotificationManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.SharedPreferences
-import android.database.sqlite.SQLiteDatabase
-import android.service.notification.NotificationListenerService
-import android.service.notification.StatusBarNotification
-import android.content.ComponentName
 import android.content.pm.PackageManager
+import android.database.sqlite.SQLiteDatabase
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
-import android.text.TextUtils
+import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
 import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.UUID
 
 /**
  * Captures payment-style notifications and forwards them to Flutter via
@@ -25,260 +28,253 @@ import java.io.File
  */
 class CentliNotificationListener : NotificationListenerService() {
 
+    private var generation = 0L
+    private var destroyed = false
+    private var lastProbeAt = Long.MIN_VALUE
+    private var lastProbeSucceeded = false
+
     override fun onCreate() {
         super.onCreate()
+        generation = binding.register()
         // Process may start from NLS bind with no Activity — schedule heartbeat.
         if (isAutoCaptureEnabled(this)) {
-            CentliResurrect.ensureAlive(this)
+            CentliResurrect.schedule(this)
         }
     }
 
     override fun onListenerConnected() {
         super.onListenerConnected()
-        instance = this
-        connected = true
+        if (destroyed || !binding.connect(generation, this)) return
+        // The system callback is authoritative. Check for a stale bind on later reads.
+        lastProbeAt = SystemClock.elapsedRealtime()
+        lastProbeSucceeded = true
         recovering = false
         cancelRebindRetries()
         recordStatus(this, reason = "connected", disconnected = false)
         Log.i(TAG, "onListenerConnected")
         publishStatus(this)
-        if (isAutoCaptureEnabled(this)) {
-            CentliResurrect.ensureAlive(this)
-        }
-        // 进程被杀后重绑：队列里可能还有 Flutter 未处理的通知，用 native 立刻落库。
-        try {
+        CentliResurrect.cancelRetry(this)
+        if (isAutoCaptureEnabled(this) && isNotificationAccessGranted(this)) {
+            CentliResurrect.schedule(this)
             MainActivity.flushCaptureQueueNatively(this)
-        } catch (e: Exception) {
-            Log.w(TAG, "flush queue on connect failed", e)
-        }
-        // 刚退出 App / 断绑窗口内来的支付通知可能已错过 onNotificationPosted；
-        // 重连后扫一遍状态栏里最近的监听包通知做补漏（入库侧有 dedupe）。
-        try {
-            catchUpRecentNotifications()
-        } catch (e: Exception) {
-            Log.w(TAG, "catch-up failed", e)
+            try {
+                catchUpRecentNotifications()
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "notification catch-up failed", e)
+            }
         }
     }
 
     override fun onListenerDisconnected() {
-        connected = false
-        instance = null
-        Log.w(TAG, "onListenerDisconnected")
-        recordStatus(this, reason = "system_unbind", disconnected = true)
-        // 只走 recoverBinding 一条路径，避免与 requestRebind + scheduleRetry 叠加重试导致偶发绑失败。
-        if (isAutoCaptureEnabled(this)) {
-            recovering = true
-            publishStatus(this)
-            recoverBinding(applicationContext)
-            CentliResurrect.ensureAlive(this)
-        } else {
-            recovering = false
-            publishStatus(this)
+        if (binding.disconnect(this)) {
+            val reason = if (manualRebind) "user_rebind" else "system_unbind"
+            Log.i(TAG, "onListenerDisconnected")
+            handleDisconnect(applicationContext, reason)
         }
         super.onListenerDisconnected()
     }
 
     override fun onDestroy() {
-        if (instance === this) {
-            instance = null
-            connected = false
-        }
-        // 服务被拆时再排一次短补救（划掉后台常见）；状态对 Flutter/磁贴可见。
-        if (isAutoCaptureEnabled(applicationContext)) {
-            recordStatus(applicationContext, reason = "service_destroy", disconnected = true)
-            recovering = true
-            publishStatus(applicationContext)
-            CentliResurrect.scheduleRetry(applicationContext, delayMs = 2_000L)
-            recoverBinding(applicationContext)
-        } else {
-            recordStatus(applicationContext, reason = "service_destroy", disconnected = true)
-            recovering = false
-            publishStatus(applicationContext)
+        destroyed = true
+        if (binding.destroy(this)) {
+            handleDisconnect(applicationContext, "service_destroy")
         }
         super.onDestroy()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
-        if (sbn == null) return
-        recordNotificationCallback(this)
-        handlePosted(sbn, fromCatchUp = false)
+        if (sbn == null || binding.instance !== this || !binding.bound) return
+        lastProbeAt = SystemClock.elapsedRealtime()
+        lastProbeSucceeded = true
+        if (!isAutoCaptureEnabled(this)) return
+        try {
+            recordNotificationCallback(this)
+            val pkg = sbn.packageName ?: return
+            if (!isWatchedPackage(this, pkg)) {
+                // Diagnostics can explain a missing source without reading unwatched content.
+                recordDrop(this, pkg, "", "not_watched")
+                return
+            }
+            if (sbn.isSummary) {
+                submitGroupSummary(sbn, recentGroupChildren(sbn), fromCatchUp = false)
+            } else {
+                submitPost(sbn, fromCatchUp = false)
+            }
+        } catch (e: RuntimeException) {
+            // A malformed parcel or OEM-specific extension must not kill this service.
+            Log.w(TAG, "notification callback rejected", e)
+        }
     }
 
     /**
-     * 重连后补漏：状态栏里仍在的、近 [CATCH_UP_WINDOW_MS] 内、属于监听包的通知。
+     * 重连后补漏：状态栏里仍在的、近三分钟内、属于监听包的通知。
      * 断绑窗口内来的支付通知往往只存在于 active 列表，不会再走 posted 回调。
      */
     private fun catchUpRecentNotifications() {
-        if (!isAutoCaptureEnabled(this)) return
-        val cutoff = System.currentTimeMillis() - CATCH_UP_WINDOW_MS
-        val active = try {
-            activeNotifications ?: return
-        } catch (e: Exception) {
-            Log.w(TAG, "activeNotifications unavailable", e)
-            return
+        val now = System.currentTimeMillis()
+        val watch = watchedPackages(this)
+        val recent = readActive().orEmpty().filter {
+            it.packageName in watch && NotificationCapturePolicy.isRecentPost(it.postTime, now)
+        }.sortedBy { it.postTime }
+        val children = recent.filterNot { it.isSummary }
+        val childrenByGroup = children.mapNotNull { child ->
+            readPost(child)?.also { submitPost(child, it, fromCatchUp = true) }
+                ?.let { (child.packageName to child.groupKey) to it }
+        }.groupBy({ it.first }, { it.second })
+        for (summary in recent.filter { it.isSummary }) {
+            submitGroupSummary(
+                summary,
+                childrenByGroup[summary.packageName to summary.groupKey].orEmpty(),
+                fromCatchUp = true,
+            )
         }
-        var n = 0
-        for (sbn in active) {
-            val pkg = sbn.packageName ?: continue
-            if (!isWatchedPackage(this, pkg)) continue
-            val whenMs = sbn.notification?.`when`?.takeIf { it > 0 }
-                ?: sbn.postTime.takeIf { it > 0 }
-                ?: 0L
-            if (whenMs > 0 && whenMs < cutoff) continue
-            handlePosted(sbn, fromCatchUp = true)
-            n++
-        }
-        if (n > 0) Log.i(TAG, "catch-up processed $n active notification(s)")
     }
 
-    private fun handlePosted(sbn: StatusBarNotification, fromCatchUp: Boolean) {
-        handlePostedInner(sbn, fromCatchUp = fromCatchUp, seenKeys = HashSet())
+    private fun readActive(): Array<StatusBarNotification>? = try {
+        activeNotifications
+    } catch (e: RuntimeException) {
+        Log.w(TAG, "active notifications unavailable", e)
+        null
     }
 
     /**
-     * 抽全 extras（含 MessagingStyle / 分组子项），避免荣耀折叠通知只剩摘要、
-     * 或金额只在 bigText / messages 里时漏抓。
+     * Only a summary callback asks the system for group children; never traverse siblings
+     * recursively. A summary is still usable on devices that do not expose its children.
      */
-    private fun handlePostedInner(
+    private fun recentGroupChildren(summary: StatusBarNotification): List<PostContent> {
+        val group = summary.groupKey ?: return emptyList()
+        val now = System.currentTimeMillis()
+        val children = readActive().orEmpty().filter {
+            it.packageName == summary.packageName && it.user == summary.user &&
+                it.groupKey == group && !it.isSummary &&
+                NotificationCapturePolicy.isRecentPost(it.postTime, now)
+        }.sortedBy { it.postTime }
+        return children.mapNotNull { child ->
+            readPost(child)?.also { submitPost(child, it, fromCatchUp = true) }
+        }
+    }
+
+    private fun submitGroupSummary(
         sbn: StatusBarNotification,
+        children: List<PostContent>,
         fromCatchUp: Boolean,
-        seenKeys: MutableSet<String>,
     ) {
-        val key = sbn.key
-        if (key != null && !seenKeys.add(key)) return
+        val summary = readPost(sbn) ?: return
+        if (children.any { NotificationCapturePolicy.summaryRepeatsChild(summary.text, it.text) }) return
+        // An empty summary heading such as "微信支付" is a grouping label when
+        // children are available, not a transaction. Preserve title-only amounts.
+        if (children.isNotEmpty() && summary.text.isBlank() &&
+            NotificationAmountParser.rank(summary.title, "").isEmpty()
+        ) return
+        submitPost(sbn, summary, fromCatchUp)
+    }
 
+    private val StatusBarNotification.isSummary: Boolean
+        get() = ((notification?.flags ?: 0) and Notification.FLAG_GROUP_SUMMARY) != 0
+
+    private data class PostContent(val title: String, val text: String)
+
+    private fun readPost(sbn: StatusBarNotification): PostContent? = try {
+        sbn.notification?.let { notification ->
+            val extras = notification.extras
+            PostContent(
+                extractNotificationTitle(notification, extras),
+                extractNotificationText(notification, extras),
+            )
+        }
+    } catch (e: RuntimeException) {
+        Log.w(TAG, "notification content rejected", e)
+        null
+    }
+
+    private fun submitPost(sbn: StatusBarNotification, fromCatchUp: Boolean) {
+        readPost(sbn)?.let { submitPost(sbn, it, fromCatchUp) }
+    }
+
+    private fun submitPost(sbn: StatusBarNotification, content: PostContent, fromCatchUp: Boolean) {
         val pkg = sbn.packageName ?: return
-        val notification = sbn.notification
-        val extras = notification?.extras
-        val title = extractNotificationTitle(notification, extras)
-
-        if (!isAutoCaptureEnabled(this)) {
-            if (!fromCatchUp) recordDrop(this, pkg, title, "disabled")
-            return
-        }
-        if (!isWatchedPackage(this, pkg)) {
-            if (!fromCatchUp) recordDrop(this, pkg, title, "not_watched")
-            return
-        }
-
-        val text = extractNotificationText(notification, extras)
-        val isGroupSummary = ((notification?.flags ?: 0) and Notification.FLAG_GROUP_SUMMARY) != 0
-        val groupKey = sbn.groupKey?.takeIf { it.isNotBlank() }
-
+        val notification = sbn.notification ?: return
+        val (title, text) = content
         if (title.isBlank() && text.isBlank()) {
-            // 分组摘要本身常无正文：继续扫同组子通知，不直接记 blank。
-            if (!isGroupSummary) {
-                if (!fromCatchUp) recordDrop(this, pkg, title, "blank")
-            }
-        } else if (isRecentContentDuplicate(pkg, title, text)) {
+            if (!fromCatchUp && !sbn.isSummary) recordDrop(this, pkg, title, "blank")
+            return
+        }
+        val key = sbn.key
+        val postTime = sbn.postTime.takeIf { it > 0 }
+        if (isRecentPostDuplicate(pkg, key, postTime, title, text)) {
             if (!fromCatchUp) recordDrop(this, pkg, title, "dup_content")
-        } else {
-            val whenMs = notification?.`when`?.takeIf { it > 0 }
-                ?: sbn.postTime.takeIf { it > 0 }
-                ?: System.currentTimeMillis()
-            val channelId = notification?.channelId
-            val payload = hashMapOf<String, Any?>(
+            return
+        }
+        val whenMs = notification.`when`.takeIf { it > 0 } ?: postTime ?: System.currentTimeMillis()
+        val channelId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) notification.channelId else null
+        MainActivity.emitNotificationCapture(
+            this,
+            hashMapOf(
                 "pkg" to pkg,
                 "title" to title,
                 "text" to text,
                 "when" to whenMs,
+                "postTime" to postTime,
                 "key" to key,
                 "channelId" to channelId,
                 "catchUp" to fromCatchUp,
-                "groupKey" to groupKey,
-                "groupSummary" to isGroupSummary,
-            )
-            // Do NOT call ensureAlive/ensureRebind here — thrashing requestRebind
-            // on every post can make OEMs drop the binding.
-            MainActivity.emitNotificationCapture(this, payload)
-        }
-
-        // 荣耀/MagicOS 折叠通知：摘要先到或仅摘要有回调；补扫同组子项。
-        if (groupKey != null) {
-            expandGroupedSiblings(pkg, groupKey, fromCatchUp, seenKeys)
-        }
+                "groupKey" to sbn.groupKey,
+                "groupSummary" to sbn.isSummary,
+            ),
+        )
     }
 
-    private fun extractNotificationTitle(
-        notification: Notification?,
-        extras: android.os.Bundle?,
-    ): String {
-        if (extras == null) {
-            return notification?.tickerText?.toString()?.trim().orEmpty()
-        }
+    private fun extractNotificationTitle(notification: Notification, extras: Bundle?): String {
         return listOfNotNull(
-            extras.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
-            extras.getCharSequence(Notification.EXTRA_TITLE_BIG)?.toString(),
-            extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString(),
-        ).firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+            extras.readText(Notification.EXTRA_TITLE),
+            extras.readText(Notification.EXTRA_TITLE_BIG),
+            extras.readText(Notification.EXTRA_CONVERSATION_TITLE),
+        ).firstOrNull() ?: notification.tickerText?.toString()?.trim().orEmpty()
     }
 
-    private fun extractNotificationText(
-        notification: Notification?,
-        extras: android.os.Bundle?,
-    ): String {
-        if (extras == null) {
-            return notification?.tickerText?.toString()?.trim().orEmpty()
+    private fun extractNotificationText(notification: Notification, extras: Bundle?): String {
+        // MessagingStyle retains older messages. Parsing that whole list can recapture an
+        // old receipt or turn a new transaction into "multiple candidate amounts".
+        val messages = extras.readExtra {
+            @Suppress("DEPRECATION")
+            getParcelableArray(Notification.EXTRA_MESSAGES)
         }
-        val parts = ArrayList<String>()
-        fun add(raw: String?) {
-            val s = raw?.trim().orEmpty()
-            if (s.isNotEmpty()) parts.add(s)
+        val latestMessage = (messages?.lastOrNull() as? Bundle).readText("text")
+        if (latestMessage != null) return latestMessage
+
+        val big = extras.readText(Notification.EXTRA_BIG_TEXT)
+        val compact = extras.readText(Notification.EXTRA_TEXT)
+        if (big != null && compact != null && !big.contains(compact) && !compact.contains(big)) {
+            return "$big\n$compact"
         }
-        add(extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
-        add(extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString())
-        add(extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString())
-        add(extras.getCharSequence(Notification.EXTRA_SUMMARY_TEXT)?.toString())
-        add(extras.getCharSequence(Notification.EXTRA_INFO_TEXT)?.toString())
-        add(notification?.tickerText?.toString())
-        val textLines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
-        if (textLines != null) {
-            for (line in textLines) add(line?.toString())
+        if (big != null || compact != null) return if (compact?.contains(big.orEmpty()) == true) {
+            compact
+        } else {
+            big.orEmpty()
         }
-        // MessagingStyle：荣耀/部分银行把动账写在 messages 里。
-        val messages = extras.getParcelableArray(Notification.EXTRA_MESSAGES)
-        if (messages != null) {
-            for (item in messages) {
-                val bundle = item as? android.os.Bundle ?: continue
-                add(bundle.getCharSequence("text")?.toString())
-                add(bundle.getString("text"))
-            }
-        }
-        val hist = extras.getParcelableArray(Notification.EXTRA_HISTORIC_MESSAGES)
-        if (hist != null) {
-            for (item in hist) {
-                val bundle = item as? android.os.Bundle ?: continue
-                add(bundle.getCharSequence("text")?.toString())
-                add(bundle.getString("text"))
-            }
-        }
-        return parts.distinct().joinToString("\n")
+        return extras.readExtra { getCharSequenceArray(Notification.EXTRA_TEXT_LINES) }
+            ?.lastOrNull()?.toString()?.trim()?.takeIf(String::isNotBlank)
+            ?: extras.readText(Notification.EXTRA_SUB_TEXT)
+            ?: extras.readText(Notification.EXTRA_SUMMARY_TEXT)
+            ?: extras.readText(Notification.EXTRA_INFO_TEXT)
+            ?: notification.tickerText?.toString()?.trim().orEmpty()
     }
 
-    private fun expandGroupedSiblings(
-        pkg: String,
-        groupKey: String,
-        fromCatchUp: Boolean,
-        seenKeys: MutableSet<String>,
-    ) {
-        val active = try {
-            activeNotifications ?: return
-        } catch (e: Exception) {
-            Log.w(TAG, "activeNotifications unavailable for group expand", e)
-            return
-        }
-        var n = 0
-        for (child in active) {
-            if (child.packageName != pkg) continue
-            if (child.groupKey != groupKey) continue
-            val childKey = child.key
-            if (childKey != null && childKey in seenKeys) continue
-            handlePostedInner(child, fromCatchUp = true, seenKeys = seenKeys)
-            n++
-        }
-        if (n > 0) Log.i(TAG, "group expand processed $n sibling(s) key=$groupKey")
-    }    override fun onNotificationRemoved(sbn: StatusBarNotification?) {
-        // no-op
+    private fun Bundle?.readText(key: String): String? =
+        readExtra { getCharSequence(key)?.toString()?.trim()?.takeIf(String::isNotBlank) }
+
+    private inline fun <T> Bundle?.readExtra(read: Bundle.() -> T?): T? = try {
+        this?.read()
+    } catch (_: RuntimeException) {
+        null
+    }
+
+    private fun probeBinding(): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastProbeAt in 0 until BINDING_PROBE_INTERVAL_MS) return lastProbeSucceeded
+        lastProbeAt = now
+        lastProbeSucceeded = readActive() != null
+        return lastProbeSucceeded
     }
 
     companion object {
@@ -289,18 +285,9 @@ class CentliNotificationListener : NotificationListenerService() {
         private const val KEY_TRACE_QUEUE = "trace_queue"
         private const val KEY_OVERLAY_ACTION_QUEUE = "overlay_action_queue"
 
-        @Volatile
-        var connected: Boolean = false
-            private set
-
-        /** True while soft/hard rebind retries are outstanding after a disconnect. */
-        @Volatile
-        var recovering: Boolean = false
-            private set
-
-        @Volatile
-        private var instance: CentliNotificationListener? = null
-
+        private val binding = NotificationBindingOwner<CentliNotificationListener>()
+        private var recovering = false
+        private var manualRebind = false
         private val rebindHandler = Handler(Looper.getMainLooper())
         private val rebindRetryRunnables = mutableListOf<Runnable>()
 
@@ -310,11 +297,10 @@ class CentliNotificationListener : NotificationListenerService() {
         private const val KEY_CAPTURE_CALLBACK_COUNT = "capture_callback_count"
         private const val KEY_CAPTURE_LAST_CALLBACK_AT = "capture_last_callback_at"
 
-        /** Short grace window for duplicate OEM callbacks; longer windows hide repeat purchases. */
-        private const val CONTENT_DEDUP_WINDOW_MS = 8 * 1000L
-        /** 重连补漏：只扫近 3 分钟内仍挂在状态栏的支付通知。 */
-        private const val CATCH_UP_WINDOW_MS = 3 * 60 * 1000L
-        private val recentContentDedup = LinkedHashMap<String, Long>()
+        private const val BINDING_PROBE_INTERVAL_MS = 2_000L
+        private const val CONTENT_DEDUP_WINDOW_MS = 8_000L
+        private val recentPosts = LinkedHashMap<String, Long>()
+        private val captureQueueLock = Any()
 
         /** Builtin packages mirrored from assets/noti_templates.json */
         val WATCHED_PACKAGES = setOf(
@@ -341,34 +327,23 @@ class CentliNotificationListener : NotificationListenerService() {
         }
 
         /**
-         * 开关自动监听：写 prefs+DB、重绑 NLS / 启停复活任务。
-         *
-         * [hardRebind] 仅磁贴等「用户刚打开开关、进程可能冷着」时用；
-         * App 内日常同步请保持 false，避免每次进前台硬掐监听。
+         * 开关自动监听：写 prefs+DB、补绑 NLS / 启停复活任务。
          */
         fun applyAutoCaptureEnabled(
             context: Context,
             enabled: Boolean,
-            hardRebind: Boolean = false,
         ) {
             val app = context.applicationContext
             setAutoCaptureEnabled(app, enabled)
             if (enabled && isNotificationAccessGranted(app)) {
-                if (hardRebind) {
-                    forceRebind(app)
-                    MainActivity.flushCaptureQueueNatively(app)
-                } else {
-                    ensureRebind(app)
-                }
                 CentliResurrect.ensureAlive(app)
-                publishStatus(app)
-            } else if (!enabled) {
-                recovering = false
+                MainActivity.flushCaptureQueueNatively(app)
+            } else {
                 CentliResurrect.cancel(app)
                 cancelRebindRetries()
-                recordStatus(app, reason = "user_disable", disconnected = true)
-                publishStatus(app)
+                if (!enabled) recordStatus(app, reason = "user_disable", disconnected = true)
             }
+            publishStatus(app)
         }
 
         private fun syncAutoCaptureSettingToDb(context: Context, enabled: Boolean) {
@@ -386,10 +361,7 @@ class CentliNotificationListener : NotificationListenerService() {
                 )
                 val value = if (enabled) "true" else "false"
                 db.execSQL(
-                    """
-                    INSERT INTO app_settings(key, value) VALUES(?, ?)
-                    ON CONFLICT(key) DO UPDATE SET value=excluded.value
-                    """.trimIndent(),
+                    "INSERT OR REPLACE INTO app_settings(key, value) VALUES(?, ?)",
                     arrayOf(KEY_AUTO, value),
                 )
             } catch (e: Exception) {
@@ -438,14 +410,12 @@ class CentliNotificationListener : NotificationListenerService() {
         fun rulesJson(context: Context): String? =
             prefs(context).getString(KEY_RULES, null)
 
-        fun enqueue(context: Context, payload: Map<String, Any?>) {
+        fun enqueue(context: Context, payload: Map<String, Any?>) = synchronized(captureQueueLock) {
             val p = prefs(context)
-            val arr = try {
-                JSONArray(p.getString(KEY_QUEUE, "[]"))
-            } catch (_: Exception) {
-                JSONArray()
-            }
-            arr.put(JSONObject(payload.filterValues { it != null }))
+            val arr = readCaptureQueue(p)
+            val item = JSONObject(payload.filterValues { it != null })
+            item.put(NotificationCapturePolicy.QUEUE_ID, UUID.randomUUID().toString())
+            arr.put(item)
             // Cap queue to avoid unbounded growth if Flutter never attaches
             while (arr.length() > 50) {
                 arr.remove(0)
@@ -550,50 +520,46 @@ class CentliNotificationListener : NotificationListenerService() {
             prefs(context).edit().remove(KEY_OVERLAY_ACTION_QUEUE).apply()
         }
 
-        fun peekQueue(context: Context): List<Map<String, Any?>> {
+        private fun readCaptureQueue(p: SharedPreferences): JSONArray = try {
+            JSONArray(p.getString(KEY_QUEUE, "[]"))
+        } catch (_: Exception) {
+            JSONArray()
+        }
+
+        fun peekQueue(context: Context): List<Map<String, Any?>> = synchronized(captureQueueLock) {
             val p = prefs(context)
-            val raw = p.getString(KEY_QUEUE, "[]") ?: "[]"
-            return try {
-                val arr = JSONArray(raw)
-                buildList {
-                    for (i in 0 until arr.length()) {
-                        val obj = arr.getJSONObject(i)
-                        val map = HashMap<String, Any?>()
-                        val keys = obj.keys()
-                        while (keys.hasNext()) {
-                            val k = keys.next()
-                            map[k] = obj.opt(k)
-                        }
-                        add(map)
+            val arr = readCaptureQueue(p)
+            var migrated = false
+            val items = buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    if (obj.optString(NotificationCapturePolicy.QUEUE_ID).isBlank()) {
+                        obj.put(NotificationCapturePolicy.QUEUE_ID, UUID.randomUUID().toString())
+                        migrated = true
                     }
+                    val map = HashMap<String, Any?>()
+                    val keys = obj.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        map[k] = obj.opt(k).takeUnless { it === JSONObject.NULL }
+                    }
+                    add(map)
                 }
-            } catch (_: Exception) {
-                emptyList()
             }
+            if (migrated) p.edit().putString(KEY_QUEUE, arr.toString()).apply()
+            items
         }
 
-        fun clearQueue(context: Context) {
-            prefs(context).edit().remove(KEY_QUEUE).apply()
-        }
-
-        /** 覆盖整队列（flush 时逐条成功后再缩短，避免中途崩溃丢未处理项）。 */
-        fun replaceQueue(context: Context, items: List<Map<String, Any?>>) {
-            if (items.isEmpty()) {
-                clearQueue(context)
-                return
+        /** Remove only acknowledged IDs; notifications may have arrived after the snapshot. */
+        fun acknowledgeQueue(context: Context, ids: Set<String>) = synchronized(captureQueueLock) {
+            if (ids.isEmpty()) return@synchronized
+            val p = prefs(context)
+            val arr = readCaptureQueue(p)
+            for (i in arr.length() - 1 downTo 0) {
+                if (arr.optJSONObject(i)?.optString(NotificationCapturePolicy.QUEUE_ID) in ids) arr.remove(i)
             }
-            val arr = JSONArray()
-            for (payload in items) {
-                arr.put(JSONObject(payload.filterValues { it != null }))
-            }
-            prefs(context).edit().putString(KEY_QUEUE, arr.toString()).apply()
-        }
-
-        /** Peek then clear. Prefer [peekQueue]+[clearQueue] after successful deliver. */
-        fun drainQueue(context: Context): List<Map<String, Any?>> {
-            val items = peekQueue(context)
-            if (items.isNotEmpty()) clearQueue(context)
-            return items
+            if (arr.length() == 0) p.edit().remove(KEY_QUEUE).apply()
+            else p.edit().putString(KEY_QUEUE, arr.toString()).apply()
         }
 
         private const val KEY_DROPS = "drops"
@@ -675,49 +641,30 @@ class CentliNotificationListener : NotificationListenerService() {
             )
         }
 
-        @Synchronized
-        private fun isRecentContentDuplicate(pkg: String, title: String, text: String): Boolean {
-            val amountHint = Regex(
-                """(?:¥|￥|\$|€)?\s*([0-9]+(?:,[0-9]{3})*(?:\.[0-9]{1,2})?)\s*元?""",
-            ).find("$title\n$text")?.groupValues?.getOrNull(1) ?: ""
-            val key = ("$pkg|$title|$text|$amountHint").replace(Regex("\\s+"), "")
-            val now = System.currentTimeMillis()
-            val it = recentContentDedup.entries.iterator()
+        private fun isRecentPostDuplicate(
+            pkg: String,
+            notificationKey: String?,
+            postTime: Long?,
+            title: String,
+            text: String,
+        ): Boolean {
+            val content = NotificationCapturePolicy.postContentHash(title, text)
+            val key = NotificationCapturePolicy.systemEventKey(pkg, notificationKey, postTime, content)
+                ?: "$pkg|$notificationKey|$content"
+            val now = SystemClock.elapsedRealtime()
+            val it = recentPosts.entries.iterator()
             while (it.hasNext()) {
                 if (now - it.next().value >= CONTENT_DEDUP_WINDOW_MS) it.remove()
             }
-            val last = recentContentDedup[key]
-            if (last != null && now - last < CONTENT_DEDUP_WINDOW_MS) return true
-            recentContentDedup[key] = now
-            // Bound memory.
-            while (recentContentDedup.size > 80) {
-                val first = recentContentDedup.keys.firstOrNull() ?: break
-                recentContentDedup.remove(first)
+            if (key in recentPosts) return true
+            recentPosts[key] = now
+            while (recentPosts.size > 80) {
+                recentPosts.remove(recentPosts.keys.first())
             }
             return false
         }
 
-        /**
-         * True only when the service is bound and can read the notification shade.
-         * Static [connected] alone is a false negative right after process start.
-         */
-        fun isConnectedNow(): Boolean {
-            val svc = instance
-            if (svc == null) {
-                connected = false
-                return false
-            }
-            return try {
-                // Throws if the listener is not currently bound to the system.
-                @Suppress("UNUSED_VARIABLE")
-                val probe = svc.activeNotifications
-                connected = true
-                true
-            } catch (_: Exception) {
-                connected = false
-                false
-            }
-        }
+        fun isConnectedNow(): Boolean = binding.bound && binding.instance?.probeBinding() == true
 
         /**
          * 给 Flutter / 磁贴用的实时状态快照。
@@ -727,7 +674,7 @@ class CentliNotificationListener : NotificationListenerService() {
             val app = context.applicationContext
             val granted = isNotificationAccessGranted(app)
             val enabled = isAutoCaptureEnabled(app)
-            val live = isConnectedNow()
+            val live = granted && isConnectedNow()
             val p = prefs(app)
             val reason = p.getString(KEY_LAST_REASON, null)
             val changedAt = p.getLong(KEY_LAST_CHANGE_AT, 0L)
@@ -792,81 +739,49 @@ class CentliNotificationListener : NotificationListenerService() {
         }
 
         fun isNotificationAccessGranted(context: Context): Boolean {
-            val flat = Settings.Secure.getString(
-                context.contentResolver,
-                "enabled_notification_listeners",
-            ) ?: return false
-            if (TextUtils.isEmpty(flat)) return false
             val cn = ComponentName(context, CentliNotificationListener::class.java)
-            val full = cn.flattenToString()
-            val shortName = ComponentName(cn.packageName, cn.shortClassName).flattenToString()
-            return flat.split(':').any {
-                it.equals(full, ignoreCase = true) ||
-                    it.equals(shortName, ignoreCase = true) ||
-                    it.contains(cn.className, ignoreCase = true)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                try {
+                    context.getSystemService(NotificationManager::class.java)?.let {
+                        return it.isNotificationListenerAccessGranted(cn)
+                    }
+                } catch (_: RuntimeException) {
+                    // Some system forks only expose the legacy secure setting.
+                }
+            }
+            return try {
+                Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners")
+                    ?.split(':')
+                    ?.any { ComponentName.unflattenFromString(it.trim()) == cn } == true
+            } catch (_: RuntimeException) {
+                false
             }
         }
 
-        /** 硬重绑节流：划掉后台后 OEM 常卡在僵尸绑定，但频繁 disable/enable 会丢通知。 */
-        private const val FORCE_REBIND_MIN_INTERVAL_MS = 12_000L
-        /** 前台用户主动等待连接时略放宽，避免「回 App 要连很多次」。 */
-        private const val FORCE_REBIND_MIN_INTERVAL_FG_MS = 6_000L
-
-        @Volatile
-        private var lastForceRebindAtMs: Long = 0L
-
-        /** 当前重试队列是否会升级到 forceRebind。 */
-        @Volatile
-        private var currentEscalate: Boolean = false
-
-        /**
-         * Soft rebind: if already connected, do nothing (toggling the component
-         * would drop live notifications). Otherwise ask the system to bind again,
-         * and retry a few times — cold start often needs 0.5–3s before connected.
-         */
+        /** Coalesce requests from lifecycle, settings and the watchdog into one retry wave. */
         fun ensureRebind(context: Context) {
-            if (isConnectedNow()) return
             val app = context.applicationContext
-            if (!isNotificationAccessGranted(app)) return
-            // 已有重试在飞：勿 cancel 重排，否则前台反复 onResume 永远到不了 force。
-            if (recovering && rebindRetryRunnables.isNotEmpty()) {
-                Log.i(TAG, "ensureRebind coalesced (retry in flight)")
-                return
-            }
+            if (recovering || !isNotificationAccessGranted(app) || isConnectedNow()) return
             requestSoftRebind(app)
             scheduleRebindRetries(app)
         }
 
-        /**
-         * 进程被划掉后：prefs/磁贴仍显示「开着」，但系统 NLS 绑定已死。
-         * 软 [requestRebind] 常常无效，需在短暂重试后升级为 [forceRebind]
-         *（与磁贴关开一次等价）。
-         */
         fun recoverBinding(context: Context) {
-            val app = context.applicationContext
-            if (!isAutoCaptureEnabled(app)) return
-            if (!isNotificationAccessGranted(app)) return
-            if (isConnectedNow()) return
-            // onResume + ensureAlive + Application 常连打：合并重试，避免反复 cancel 导致要连很多次。
-            if (recovering && rebindRetryRunnables.isNotEmpty()) {
-                if (!currentEscalate) {
-                    Log.i(TAG, "recoverBinding upgrade soft→force schedule")
-                    requestSoftRebind(app)
-                    scheduleRebindRetries(app, escalateToForce = true)
-                } else {
-                    Log.i(TAG, "recoverBinding coalesced (force schedule in flight)")
-                }
-                CentliResurrect.scheduleRetry(app, delayMs = 2_000L)
-                return
+            if (isAutoCaptureEnabled(context)) ensureRebind(context)
+        }
+
+        private fun handleDisconnect(context: Context, reason: String) {
+            recordStatus(context, reason = reason, disconnected = true)
+            if (isAutoCaptureEnabled(context) && isNotificationAccessGranted(context)) {
+                recoverBinding(context)
+                CentliResurrect.scheduleRetry(context, delayMs = 12_000L)
+            } else {
+                cancelRebindRetries()
             }
-            requestSoftRebind(app)
-            scheduleRebindRetries(app, escalateToForce = true)
-            CentliResurrect.scheduleRetry(app, delayMs = 2_000L)
+            publishStatus(context)
         }
 
         private fun requestSoftRebind(context: Context) {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return
-            if (isConnectedNow()) return
             val cn = ComponentName(context, CentliNotificationListener::class.java)
             try {
                 // Ensure component is enabled (may have been left disabled by an
@@ -881,54 +796,27 @@ class CentliNotificationListener : NotificationListenerService() {
                     )
                 }
                 requestRebind(cn)
-                Log.i(TAG, "ensureRebind (soft) for $cn")
-            } catch (e: Exception) {
-                Log.e(TAG, "ensureRebind failed", e)
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "requestRebind failed", e)
             }
         }
 
-        private fun scheduleRebindRetries(
-            context: Context,
-            escalateToForce: Boolean = false,
-        ) {
-            cancelRebindRetries()
-            val app = context.applicationContext
+        private fun scheduleRebindRetries(app: Context) {
             recovering = true
-            currentEscalate = escalateToForce
-            // 冷启动 / 刚退出 App：尽快软绑；前台用户等待时更早升级硬重绑。
-            // 退避略拉长，减少与 OEM 绑定窗口打架导致的偶发失败。
-            val foreground = MainActivity.isAppInForeground()
-            val delays = if (foreground) {
-                longArrayOf(300L, 900L, 1_800L, 3_500L, 7_000L)
-            } else {
-                longArrayOf(400L, 1_200L, 2_500L, 5_000L, 10_000L)
-            }
-            val forceAfter = if (foreground) 900L else 2_500L
-            val lastDelay = delays.last()
-            for (delay in delays) {
-                val useForce = escalateToForce && delay >= forceAfter
-                val isLast = delay == lastDelay
+            val delays = longArrayOf(800L, 2_000L, 4_000L, 7_500L, 11_000L)
+            for ((step, delay) in delays.withIndex()) {
                 val r = Runnable {
-                    if (isConnectedNow()) {
-                        recovering = false
-                        publishStatus(app)
-                        return@Runnable
-                    }
-                    if (!isNotificationAccessGranted(app) || !isAutoCaptureEnabled(app)) {
-                        recovering = false
-                        publishStatus(app)
-                        return@Runnable
-                    }
-                    if (useForce) {
-                        forceRebindThrottled(app)
-                    } else {
-                        requestSoftRebind(app)
-                    }
-                    if (isLast && !isConnectedNow()) {
-                        // 重试耗尽：保持「已断开」，不再假装连接中。
-                        recovering = false
-                        recordStatus(app, reason = "rebind_exhausted", disconnected = true)
-                        publishStatus(app)
+                    when {
+                        !isNotificationAccessGranted(app) || isConnectedNow() -> {
+                            cancelRebindRetries()
+                            publishStatus(app)
+                        }
+                        step == delays.lastIndex -> {
+                            cancelRebindRetries()
+                            recordStatus(app, reason = "rebind_exhausted", disconnected = true)
+                            publishStatus(app)
+                        }
+                        else -> requestSoftRebind(app)
                     }
                 }
                 rebindRetryRunnables.add(r)
@@ -937,66 +825,37 @@ class CentliNotificationListener : NotificationListenerService() {
             publishStatus(app)
         }
 
-        private fun forceRebindThrottled(context: Context) {
-            if (isConnectedNow()) return
-            val now = System.currentTimeMillis()
-            val minInterval = if (MainActivity.isAppInForeground()) {
-                FORCE_REBIND_MIN_INTERVAL_FG_MS
-            } else {
-                FORCE_REBIND_MIN_INTERVAL_MS
-            }
-            if (now - lastForceRebindAtMs < minInterval) {
-                Log.i(TAG, "forceRebind throttled (min=${minInterval}ms)")
-                requestSoftRebind(context)
-                return
-            }
-            lastForceRebindAtMs = now
-            forceRebind(context)
-        }
-
         private fun cancelRebindRetries() {
-            for (r in rebindRetryRunnables) {
-                rebindHandler.removeCallbacks(r)
-            }
+            for (r in rebindRetryRunnables) rebindHandler.removeCallbacks(r)
             rebindRetryRunnables.clear()
-            // scheduleRebindRetries 会立刻重设 currentEscalate；此处清空避免陈旧 true。
-            currentEscalate = false
+            recovering = false
+            manualRebind = false
         }
-
 
         /**
-         * Hard rebind for the settings UI "重新连接" button — disable/enable the
-         * component. Do **not** call this on a timer.
+         * Explicit "重新连接": recycle a live session through the listener API. Do not
+         * disable/re-enable the package component, which can race OEM permission handling.
          */
         fun forceRebind(context: Context) {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return
             val app = context.applicationContext
-            val cn = ComponentName(app, CentliNotificationListener::class.java)
-            try {
-                connected = false
-                instance = null
-                recovering = true
-                recordStatus(app, reason = "user_rebind", disconnected = true)
-                publishStatus(app)
-                lastForceRebindAtMs = System.currentTimeMillis()
-                val pm = app.packageManager
-                pm.setComponentEnabledSetting(
-                    cn,
-                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                    PackageManager.DONT_KILL_APP,
-                )
-                pm.setComponentEnabledSetting(
-                    cn,
-                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
-                    PackageManager.DONT_KILL_APP,
-                )
-                requestRebind(cn)
-                // 硬重绑后只做软重试，避免 disable/enable 连环触发。
-                scheduleRebindRetries(app, escalateToForce = false)
-                Log.i(TAG, "forceRebind for $cn")
-            } catch (e: Exception) {
-                Log.e(TAG, "forceRebind failed", e)
+            if (manualRebind || !isNotificationAccessGranted(app)) return
+            cancelRebindRetries()
+            manualRebind = true
+            recordStatus(app, reason = "user_rebind", disconnected = true)
+            val active = binding.instance?.takeIf { binding.bound }
+            if (active == null) {
+                requestSoftRebind(app)
+            } else {
+                try {
+                    active.requestUnbind()
+                    binding.disconnect(active)
+                    // Give the system time to release the old session before asking again.
+                } catch (e: RuntimeException) {
+                    Log.w(TAG, "requestUnbind failed", e)
+                    requestSoftRebind(app)
+                }
             }
+            scheduleRebindRetries(app)
         }
 
     }

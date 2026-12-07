@@ -3,6 +3,31 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('consecutive payment dedupe', () {
+    test('post identity is stable across whitespace and parser outcomes', () {
+      final raw = RawNotification.fromMap({
+        'pkg': 'com.tencent.mm',
+        'title': 'A\u202f',
+        'text': '\u3000B',
+        'when': 1,
+        'postTime': 12,
+        'key': 'same-key',
+      });
+      final sameEvent = RawNotification.fromMap({
+        'pkg': raw.pkg,
+        'title': 'A',
+        'text': 'B',
+        'when': 2,
+        'postTime': 12,
+        'key': raw.key,
+      });
+      const expected = 'com.tencent.mm|post|same-key|12|821';
+      expect(dedupeKey(raw, const ParseResult(ok: false)), expected);
+      expect(
+        dedupeKey(sameEvent, const ParseResult(ok: true, amountMinor: 990)),
+        expected,
+      );
+    });
+
     test('same StatusBarNotification key + different body → distinct keys', () {
       final a = RawNotification(
         pkg: 'com.tencent.mm',

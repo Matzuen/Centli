@@ -2546,7 +2546,8 @@ object PaymentOverlayManager {
             ).use { c ->
                 if (c.moveToFirst()) {
                     val old = c.getString(0) ?: return@use
-                    val retired = if (old.startsWith("done|")) old else "done|$pendingId|$old"
+                    if (old.startsWith("done|") || NotificationCapturePolicy.isSystemEventKey(old)) return@use
+                    val retired = "done|$pendingId|$old"
                     db.execSQL(
                         "UPDATE pending_captures SET dedupe_key=?, updated_at=? WHERE id=?",
                         arrayOf<Any?>(retired, now, pendingId),
@@ -2633,7 +2634,7 @@ object PaymentOverlayManager {
                 val now = System.currentTimeMillis()
                 val retired = when {
                     oldDedupe.isNullOrBlank() -> "done|$pendingId"
-                    oldDedupe.startsWith("done|") -> oldDedupe
+                    oldDedupe.startsWith("done|") || NotificationCapturePolicy.isSystemEventKey(oldDedupe) -> oldDedupe
                     else -> "done|$pendingId|$oldDedupe"
                 }
                 db.execSQL(
@@ -2750,7 +2751,7 @@ object PaymentOverlayManager {
             }
             val retired = when {
                 oldDedupe.isNullOrBlank() -> "done|$pendingId"
-                oldDedupe.startsWith("done|") -> oldDedupe
+                oldDedupe.startsWith("done|") || NotificationCapturePolicy.isSystemEventKey(oldDedupe) -> oldDedupe
                 else -> "done|$pendingId|$oldDedupe"
             }
             db.execSQL(

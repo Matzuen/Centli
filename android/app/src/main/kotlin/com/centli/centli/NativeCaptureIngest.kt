@@ -1,7 +1,10 @@
 package com.centli.centli
 
 import android.content.Context
+import android.database.sqlite.SQLiteConstraintException
 import android.database.sqlite.SQLiteDatabase
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import java.io.File
 import java.util.UUID
@@ -20,12 +23,13 @@ object NativeCaptureIngest {
     const val OUTCOME_DROPPED = "dropped"
     const val OUTCOME_QUEUED = "queued"
 
-    private val lastOutcome = ThreadLocal.withInitial { OUTCOME_DROPPED }
+    // ThreadLocal.withInitial is API 26; notification capture supports API 24+.
+    private val lastOutcome = ThreadLocal<String>()
 
     /** 最近一次 [ingestAndNotify] 结果（供 native flush 区分 softAllow / 丢弃）。 */
     fun takeLastOutcome(): String {
         val v = lastOutcome.get() ?: OUTCOME_DROPPED
-        lastOutcome.set(OUTCOME_DROPPED)
+        lastOutcome.remove()
         return v
     }
 
@@ -57,6 +61,7 @@ object NativeCaptureIngest {
 
     fun ingestAndNotify(context: Context, payload: Map<String, Any?>): String? {
         lastOutcome.set(OUTCOME_DROPPED)
+        if (!CentliNotificationListener.isAutoCaptureEnabled(context)) return null
         val pkg = payload["pkg"] as? String ?: return null
         val title = (payload["title"] as? String).orEmpty()
         val text = (payload["text"] as? String).orEmpty()
@@ -135,96 +140,51 @@ object NativeCaptureIngest {
                 return null
             }
 
-            val parsed = parseAmount(title, text)
+            val parsed = match.parsed ?: parseAmount(title, text)
             val merchant = parsed.merchant
             val amountMinor = parsed.amountMinor
             val currency = parsed.currency
-            val parseOk = amountMinor != null && parsed.certain
+            val parseOk = amountMinor != null && parsed.certain && match.direction != null
             val notifKey = (payload["key"] as? String)?.takeIf { it.isNotBlank() }
-            val dedupe = buildDedupeKey(
-                pkg, title, text, merchant, amountMinor, whenMs, parseOk, notifKey,
+            val postTime = (payload["postTime"] as? Number)?.toLong()
+            val dedupe = NotificationCapturePolicy.systemEventKey(
+                pkg, notifKey, postTime, NotificationCapturePolicy.postContentHash(title, text),
+            ) ?: buildLegacyDedupeKey(
+                pkg, title, text, amountMinor, whenMs, parseOk, notifKey,
             )
 
-            if (existsDedupe(db, dedupe)) {
-                Log.i(TAG, "dedupe hit $dedupe")
-                lastOutcome.set(OUTCOME_DROPPED)
-                return null
-            }
+            if (existsDedupe(db, dedupe)) return null
 
             val suggestedAccount = resolveSuggestedAccount(
                 db, ledgerId, pkg, match.accountHint,
             )
             val id = UUID.randomUUID().toString()
             val now = System.currentTimeMillis()
-            db.execSQL(
-                """
-                INSERT INTO pending_captures(
-                  id, ledger_id, source_pkg, raw_title, raw_text,
-                  amount_minor, currency, note, happen_at,
-                  suggested_category_id, suggested_account_id,
-                  status, dedupe_key, parse_ok, direction,
-                  created_at, updated_at
-                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-                """.trimIndent(),
-                arrayOf<Any?>(
-                    id, ledgerId, pkg, title.ifBlank { null }, text,
-                    amountMinor, currency, merchant, whenMs,
-                    null, suggestedAccount, "pending", dedupe,
-                    if (parseOk) 1 else 0, direction, now, now,
-                ),
-            )
-
-            // 资产锁开启：通知栏不暴露金额/商户（悬浮窗/FSI 已在别处拦截）。
-            val lockOn = PaymentOverlayManager.isAppLockEnabled(context)
-            val keyguardLocked = run {
-                val km = context.getSystemService(Context.KEYGUARD_SERVICE)
-                    as? android.app.KeyguardManager
-                km?.isKeyguardLocked == true
+            try {
+                db.execSQL(
+                    """
+                    INSERT INTO pending_captures(
+                      id, ledger_id, source_pkg, raw_title, raw_text,
+                      amount_minor, currency, note, happen_at,
+                      suggested_category_id, suggested_account_id,
+                      status, dedupe_key, parse_ok, direction,
+                      created_at, updated_at
+                    ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    """.trimIndent(),
+                    arrayOf<Any?>(
+                        id, ledgerId, pkg, title.ifBlank { null }, text,
+                        amountMinor, currency, merchant, whenMs,
+                        null, suggestedAccount, "pending", dedupe,
+                        if (parseOk) 1 else 0, direction, now, now,
+                    ),
+                )
+            } catch (e: SQLiteConstraintException) {
+                // Dart can persist the same event between our existence check and INSERT.
+                if (existsDedupe(db, dedupe)) return null
+                throw e
             }
-            val pushTitle = when {
-                lockOn -> "待确认记账"
-                amountMinor != null -> "待确认 ${formatYuan(currency, amountMinor)}"
-                amountCandidates(title, text).size >= 2 -> "待确认 · 多个金额待选"
-                else -> "待确认"
-            }
-            val pushBody = if (lockOn) null else merchant
-            // 自动展示统一走 showPending；锁屏禁止 FSI 抢跑；无悬浮窗权限时才挂 FSI 兜底。
-            val overlayLaunch = when {
-                lockOn || keyguardLocked -> null
-                !PaymentOverlayManager.hasPermission(context) ->
-                    PaymentOverlayActivity.launchIntent(
-                        context,
-                        pendingId = id,
-                        amountMinor = amountMinor,
-                        currency = currency,
-                        sourcePkg = pkg,
-                        merchant = merchant,
-                        direction = direction,
-                    )
-                else -> null
-            }
-            PendingConfirmNotifier.show(
-                context,
-                id,
-                pushTitle,
-                pushBody,
-                overlayLaunch = overlayLaunch,
-                secretLockscreen = lockOn,
-            )
-            PaymentOverlayManager.showPending(
-                context,
-                pendingId = id,
-                amountMinor = amountMinor,
-                currency = currency,
-                sourcePkg = pkg,
-                merchant = merchant,
-                direction = direction,
-                rawTitle = title,
-                rawText = text,
-            )
-            MainActivity.notifyPendingDbChanged()
-            Log.i(TAG, "inserted pending $id dedupe=$dedupe")
             lastOutcome.set(OUTCOME_INSERTED)
+            presentPending(context, id, pkg, title, text, amountMinor, currency, merchant, direction)
             return id
         } catch (e: Exception) {
             Log.e(TAG, "native ingest failed", e)
@@ -236,6 +196,95 @@ object NativeCaptureIngest {
         } finally {
             try { db?.close() } catch (_: Exception) {}
         }
+    }
+
+    /**
+     * A blocked push/overlay must not mark an already committed capture as a failed write.
+     * Overlay state and Flutter navigation are main-thread only.
+     */
+    private fun presentPending(
+        context: Context,
+        id: String,
+        pkg: String,
+        title: String,
+        text: String,
+        amountMinor: Int?,
+        currency: String,
+        merchant: String?,
+        direction: String,
+    ) {
+        val app = context.applicationContext
+        Handler(Looper.getMainLooper()).post {
+            MainActivity.notifyPendingDbChanged()
+            if (!CentliNotificationListener.isAutoCaptureEnabled(app)) return@post
+            try {
+                showPending(app, id, pkg, title, text, amountMinor, currency, merchant, direction)
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "pending capture saved; presentation failed", e)
+            }
+        }
+    }
+
+    private fun showPending(
+        context: Context,
+        id: String,
+        pkg: String,
+        title: String,
+        text: String,
+        amountMinor: Int?,
+        currency: String,
+        merchant: String?,
+        direction: String,
+    ) {
+        // 资产锁开启：通知栏不暴露金额/商户（悬浮窗/FSI 已在别处拦截）。
+        val lockOn = PaymentOverlayManager.isAppLockEnabled(context)
+        val keyguardLocked = context.getSystemService(android.app.KeyguardManager::class.java)
+            ?.isKeyguardLocked == true
+        val pushTitle = when {
+            lockOn -> "待确认记账"
+            amountMinor != null -> "待确认 ${formatYuan(currency, amountMinor)}"
+            amountCandidates(title, text).size >= 2 -> "待确认 · 多个金额待选"
+            else -> "待确认"
+        }
+        val pushBody = if (lockOn) null else merchant
+        // 锁屏禁止 FSI 抢跑；无悬浮窗权限时才挂 FSI 兜底。
+        val overlayLaunch = when {
+            lockOn || keyguardLocked -> null
+            !PaymentOverlayManager.hasPermission(context) ->
+                PaymentOverlayActivity.launchIntent(
+                    context,
+                    pendingId = id,
+                    amountMinor = amountMinor,
+                    currency = currency,
+                    sourcePkg = pkg,
+                    merchant = merchant,
+                    direction = direction,
+                )
+            else -> null
+        }
+        try {
+            PendingConfirmNotifier.show(
+                context,
+                id,
+                pushTitle,
+                pushBody,
+                overlayLaunch = overlayLaunch,
+                secretLockscreen = lockOn,
+            )
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "system denied pending confirmation notification", e)
+        }
+        PaymentOverlayManager.showPending(
+            context,
+            pendingId = id,
+            amountMinor = amountMinor,
+            currency = currency,
+            sourcePkg = pkg,
+            merchant = merchant,
+            direction = direction,
+            rawTitle = title,
+            rawText = text,
+        )
     }
 
 
@@ -304,15 +353,16 @@ object NativeCaptureIngest {
     }
 
     private fun existsDedupe(db: SQLiteDatabase, key: String): Boolean {
-        // Only live pending rows block. Confirmed/ignored retire their key in
-        // Dart; for native path also ignore non-pending so WeChat reusing the
-        // same StatusBarNotification key can create a new capture.
+        // A system post is immutable identity for its original row, even after review.
+        // Legacy keys lacked post time and only live pending rows may block reuse.
+        val stable = NotificationCapturePolicy.isSystemEventKey(key)
         db.rawQuery(
-            "SELECT 1 FROM pending_captures WHERE dedupe_key=? AND status='pending' LIMIT 1",
+            "SELECT 1 FROM pending_captures WHERE dedupe_key=?${if (stable) "" else " AND status='pending'"} LIMIT 1",
             arrayOf(key),
         ).use { c ->
             if (c.moveToFirst()) return true
         }
+        if (stable) return false
         // Retire leftover unique keys on confirmed/ignored (legacy rows).
         db.rawQuery(
             "SELECT id, dedupe_key FROM pending_captures WHERE dedupe_key=? AND status!='pending'",
@@ -335,11 +385,10 @@ object NativeCaptureIngest {
         return false
     }
 
-    private fun buildDedupeKey(
+    private fun buildLegacyDedupeKey(
         pkg: String,
         title: String,
         text: String,
-        @Suppress("UNUSED_PARAMETER") merchant: String?,
         amountMinor: Int?,
         whenMs: Long,
         parseOk: Boolean,
@@ -416,6 +465,7 @@ object NativeCaptureIngest {
         val direction: String?,
         val softAllow: Boolean = false,
         val accountHint: String? = null,
+        val parsed: Parsed? = null,
     )
 
     /**
@@ -458,7 +508,7 @@ object NativeCaptureIngest {
                     (pkg.contains("Alipay") && (title.contains("交易提醒") || title.contains("交易通知")))
                 val bodyHit = isGenericNotificationTitle(title) &&
                     MUST_TITLE.matcher(body).find() &&
-                    parseAmount(title, text).amountMinor != null
+                    hasPaymentAmount(title, text)
                 if (!titleHit && !bodyHit) return null
             }
             val hint = when {
@@ -467,7 +517,7 @@ object NativeCaptureIngest {
                 else -> null
             }
             return RuleMatch(
-                direction = inferCaptureDirection(title, text) ?: "out",
+                direction = inferCaptureDirection(title, text),
                 accountHint = hint,
             )
         }
@@ -478,6 +528,9 @@ object NativeCaptureIngest {
         }
         for (rule in forPkg) {
             try {
+                if (rule.title != null && !Pattern.compile(rule.title).matcher(title).find()) {
+                    continue
+                }
                 val keyword = if (rule.matchOn == "body") body else title
                 val must = rule.must
                 // AI-distilled exclude: must hit → drop (never soft-allow / capture).
@@ -503,22 +556,30 @@ object NativeCaptureIngest {
                     ) {
                         continue
                     }
-                    val amt = parseAmount(title, text).amountMinor
-                    if (amt == null) continue
+                    if (!hasPaymentAmount(title, text, rule)) continue
                     if (!exclude.isNullOrBlank() &&
                         Pattern.compile(exclude).matcher(body).find()
                     ) {
                         continue
                     }
                 }
-                // 标题门控命中后：用正文判收支（对齐 Dart inferCaptureDirection）。
-                val inferred = inferCaptureDirection(title, text)
-                val dir = inferred ?: when (rule.direction) {
+                val templateDirection = when (rule.direction) {
                     "in", "refund" -> "in"
                     "out", "repay" -> "out"
                     else -> "out"
                 }
-                return RuleMatch(dir, accountHint = rule.accountHint)
+                // Title-gated and BOC built-ins infer direction; custom body
+                // rules keep the direction that the user configured in Dart.
+                val dir = if (rule.matchOn == "title" || rule.id == "boc_zh") {
+                    inferCaptureDirection(title, text)
+                } else {
+                    templateDirection
+                }
+                return RuleMatch(
+                    dir,
+                    accountHint = rule.accountHint,
+                    parsed = parseAmount(title, text, rule),
+                )
             } catch (e: Exception) {
                 Log.w(TAG, "bad rule regex id=${rule.id}", e)
                 continue
@@ -531,6 +592,7 @@ object NativeCaptureIngest {
         val id: String?,
         val pkg: String,
         val direction: String?,
+        val title: String?,
         val must: String?,
         val exclude: String?,
         val amount: String?,
@@ -539,6 +601,7 @@ object NativeCaptureIngest {
         val matchOn: String,
         val drop: Boolean = false,
         val accountHint: String? = null,
+        val defaultCurrency: String = "CNY",
     )
 
     /** null = empty/corrupt → use hardcode fallback */
@@ -561,6 +624,9 @@ object NativeCaptureIngest {
         return parseTemplateDocument(asset)
     }
 
+    private fun org.json.JSONObject.optionalString(key: String): String? =
+        if (isNull(key)) null else optString(key).ifBlank { null }
+
     private fun parseRulesArray(raw: String?): List<NativeRule>? {
         if (raw.isNullOrBlank()) return null
         return try {
@@ -571,23 +637,24 @@ object NativeCaptureIngest {
                     val o = arr.optJSONObject(i) ?: continue
                     val pkg = o.optString("pkg")
                     if (pkg.isBlank()) continue
-                    val id = o.optString("id").ifBlank { null }
+                    val id = o.optionalString("id")
                     add(
                         NativeRule(
                             id = id,
                             pkg = pkg,
                             direction = o.optString("direction").ifBlank { "out" },
-                            must = o.optString("must").ifBlank { null },
-                            exclude = o.optString("exclude").ifBlank { null },
-                            amount = o.optString("amount").ifBlank { null },
-                            merchant = o.optString("merchant").ifBlank { null },
+                            title = o.optionalString("titleRegex"),
+                            must = o.optionalString("must"),
+                            exclude = o.optionalString("exclude"),
+                            amount = o.optionalString("amount"),
+                            merchant = o.optionalString("merchant"),
                             merchantFromTitle = o.optBoolean("merchantFromTitle", false),
                             matchOn = o.optString("matchOn").ifBlank { "title" },
                             drop = o.optBoolean("drop", false) ||
                                 (id?.startsWith("distill_excl_") == true),
-                            accountHint = o.optString("accountHint").ifBlank {
-                                o.optString("defaultAccountHint")
-                            }.ifBlank { null },
+                            accountHint = o.optionalString("accountHint")
+                                ?: o.optionalString("defaultAccountHint"),
+                            defaultCurrency = o.optString("defaultCurrency").ifBlank { "CNY" },
                         ),
                     )
                 }
@@ -614,16 +681,18 @@ object NativeCaptureIngest {
                         if (pkg.isBlank()) continue
                         add(
                             NativeRule(
-                                id = o.optString("id").ifBlank { null },
+                                id = o.optionalString("id"),
                                 pkg = pkg,
                                 direction = o.optString("direction").ifBlank { "out" },
-                                must = o.optString("mustContainRegex").ifBlank { null },
-                                exclude = o.optString("excludeTextRegex").ifBlank { null },
-                                amount = o.optString("amountRegex").ifBlank { null },
-                                merchant = o.optString("merchantRegex").ifBlank { null },
+                                title = o.optionalString("titleRegex"),
+                                must = o.optionalString("mustContainRegex"),
+                                exclude = o.optionalString("excludeTextRegex"),
+                                amount = o.optionalString("amountRegex"),
+                                merchant = o.optionalString("merchantRegex"),
                                 merchantFromTitle = o.optBoolean("merchantFromTitle", false),
                                 matchOn = matchOn,
-                                accountHint = o.optString("defaultAccountHint").ifBlank { null },
+                                accountHint = o.optionalString("defaultAccountHint"),
+                                defaultCurrency = o.optString("defaultCurrency").ifBlank { "CNY" },
                             ),
                         )
                     }
@@ -635,21 +704,6 @@ object NativeCaptureIngest {
         }
     }
 
-    /** Currency symbol / code prefix (align Dart [kAmountRegex]). */
-    private val AMOUNT: Pattern = Pattern.compile(
-        "(?:(?:USD|EUR|CNY|HKD|TWD|JPY)\\s*|(?:[¥￥]|\\$|€|人民币|RMB))\\s*([0-9]+(?:,[0-9]{3})*(?:\\.[0-9]{1,2})?)",
-    )
-
-    /** Number + 元/块/圆 suffix (align Dart + AutoBookKeeping). */
-    private val AMOUNT_YUAN: Pattern = Pattern.compile(
-        "([0-9]+(?:,[0-9]{3})*(?:\\.[0-9]{1,2})?)\\s*(?:元|块|圆)",
-    )
-
-    /** 语义金额：支付/支出/收款… 后紧跟数字（对齐 AutoBookKeeping SEMANTIC_AMOUNT）。 */
-    private val AMOUNT_SEMANTIC: Pattern = Pattern.compile(
-        "(?:金额|消费|支付|支出|收入|转入|转出|扣款|付款|收款|入账|提现|退款|已支付)" +
-            "[^0-9¥￥]{0,8}(?:¥|￥)?\\s*([0-9]+(?:,[0-9]{3})*(?:\\.[0-9]{1,2})?)",
-    )
     private val UNSETTLED_STATUS = Regex(
         "待支付|未支付|还未支付|支付失败|付款失败|扣款失败|交易失败|转账失败|退款失败|交易关闭|自动取消|" +
             "(?:退款|转账|付款|交易).{0,4}(?:处理中|申请中|等待处理|尚未到账|未到账)",
@@ -670,12 +724,33 @@ object NativeCaptureIngest {
         return minor / factor
     }
 
-    private fun parseAmount(title: String, text: String): Parsed {
-        val body = "$title\n$text"
-        parseAmountWith(body, AMOUNT, title, text, symbolPrefix = true)?.let { return it }
-        parseAmountWith(body, AMOUNT_YUAN, title, text, symbolPrefix = false)?.let { return it }
-        parseAmountWith(body, AMOUNT_SEMANTIC, title, text, symbolPrefix = false)?.let { return it }
-        return Parsed(null, "CNY", guessMerchant(title, text))
+    private fun rankAmounts(title: String, text: String, rule: NativeRule? = null) =
+        NotificationAmountParser.rank(title, text, rule?.amount, rule?.defaultCurrency ?: "CNY")
+
+    private fun hasPaymentAmount(title: String, text: String, rule: NativeRule? = null) =
+        rankAmounts(title, text, rule).isNotEmpty()
+
+    private fun parseAmount(title: String, text: String, rule: NativeRule? = null): Parsed {
+        val ranked = rankAmounts(title, text, rule)
+        val first = ranked.firstOrNull()
+        val merchant = if (rule == null) {
+            guessMerchant(title, text)
+        } else if (rule.merchantFromTitle && title.isNotBlank()) {
+            rule.merchant?.let { Regex(it).find(title)?.groups?.get(1)?.value }?.trim()
+                ?: title.trim()
+        } else {
+            rule.merchant?.let { Regex(it).find("$title\n$text")?.groups?.get(1)?.value }?.trim()
+        }?.ifEmpty { null }
+        if (first == null) return Parsed(null, rule?.defaultCurrency ?: "CNY", merchant)
+        val ambiguous = ranked.any {
+            it.score == first.score && (it.minor != first.minor || it.currency != first.currency)
+        }
+        return Parsed(
+            if (ambiguous) null else first.minor,
+            first.currency,
+            merchant,
+            certain = !ambiguous,
+        )
     }
 
     /**
@@ -683,120 +758,8 @@ object NativeCaptureIngest {
      * 用于「识别到多个金额」时让用户点选；被余额 / 优惠等排除的数字不返回。
      */
     fun amountCandidates(title: String, text: String, max: Int = 5): List<Pair<Int, String>> {
-        val body = "$title\n$text"
-        val scored = mutableListOf<ScoredAmount>()
-        scored += scoreAmounts(body, AMOUNT, symbolPrefix = true)
-        scored += scoreAmounts(body, AMOUNT_YUAN, symbolPrefix = false)
-        scored += scoreAmounts(body, AMOUNT_SEMANTIC, symbolPrefix = false)
-        val out = mutableListOf<Pair<Int, String>>()
-        for (s in scored.filter { it.score >= 0 && !it.nearExcluded && it.minor > 0 }
-            .sortedWith(compareByDescending<ScoredAmount> { it.score }.thenBy { it.start })) {
-            if (out.any { it.first == s.minor && it.second == s.currency }) continue
-            out += s.minor to s.currency
-            if (out.size >= max) break
-        }
-        return out
-    }
-
-    private data class ScoredAmount(
-        val start: Int,
-        val minor: Int,
-        val currency: String,
-        val score: Int,
-        val nearExcluded: Boolean,
-    )
-
-    private fun scoreAmounts(
-        body: String,
-        pattern: Pattern,
-        symbolPrefix: Boolean,
-    ): List<ScoredAmount> {
-        val m = pattern.matcher(body)
-        val out = mutableListOf<ScoredAmount>()
-        var previousEnd = 0
-        while (m.find()) {
-            val end = m.end()
-            if (end < body.length) {
-                val ch = body[end]
-                if (ch == '月' || ch == '日' || ch == '号' ||
-                    ch == '时' || ch == '分' || ch == '秒'
-                ) {
-                    continue
-                }
-            }
-            val raw = (m.group(1) ?: "").replace(",", "")
-            val major = raw.toDoubleOrNull() ?: continue
-            val currency = if (symbolPrefix) {
-                detectCurrency(body, m.start(), m.end(), m.group(0) ?: "")
-            } else {
-                "CNY"
-            }
-            val context = body.substring(previousEnd, m.start())
-            val labelMatch = Regex(
-                "本次支付|本次付款|实际支付|实际付款|实付金额|实付款|实付|支付金额|付款金额|" +
-                    "扣款金额|消费金额|转账金额|收款金额|退款金额|到账金额|收入金额|支出金额|" +
-                    "已付款|已支付|已扣款|付款成功|支付成功",
-            ).findAll(context).lastOrNull()
-            val label = labelMatch?.value
-            val excludeRe = Regex("余额|原价|优惠|立减|省下|应付|商品总价|商品金额|积分|返现")
-            val excluded = excludeRe.containsMatchIn(context)
-            val nearExcluded = excludeRe.containsMatchIn(
-                if (labelMatch == null) context else context.substring(labelMatch.range.last + 1),
-            )
-            val score = when {
-                excluded && label == null -> -4
-                label in setOf(
-                    "本次支付", "本次付款", "实际支付", "实际付款", "实付金额", "实付款", "实付",
-                    "支付金额", "付款金额", "扣款金额", "消费金额", "转账金额", "收款金额",
-                    "退款金额", "到账金额", "收入金额", "支出金额",
-                ) -> 8
-                label in setOf("已付款", "已支付", "已扣款", "付款成功", "支付成功") -> 4
-                else -> 0
-            }
-            out += ScoredAmount(m.start(), toMinor(currency, major), currency, score, nearExcluded)
-            previousEnd = m.end()
-        }
-        return out
-    }
-
-    private fun parseAmountWith(
-        body: String,
-        pattern: Pattern,
-        title: String,
-        text: String,
-        symbolPrefix: Boolean,
-    ): Parsed? {
-        val scored = scoreAmounts(body, pattern, symbolPrefix)
-        if (scored.isEmpty()) return null
-        val bestScore = scored.maxOf { it.score }
-        if (bestScore < 0) return null
-        val top = scored.filter { it.score == bestScore }
-        val first = top.first()
-        val merchant = guessMerchant(title, text)
-        if (top.any { it.minor != first.minor || it.currency != first.currency }) {
-            return Parsed(null, first.currency, merchant, certain = false)
-        }
-        return Parsed(first.minor, first.currency, merchant)
-    }
-
-    private fun detectCurrency(body: String, start: Int, end: Int, matched: String): String {
-        val windowStart = if (start > 12) start - 12 else 0
-        val window = body.substring(windowStart, end)
-        if (window.contains('\u20ac') || matched.contains('\u20ac') ||
-            Regex("\\bEUR\\b", RegexOption.IGNORE_CASE).containsMatchIn(window)
-        ) return "EUR"
-        if (Regex("\\bUSD\\b", RegexOption.IGNORE_CASE).containsMatchIn(window) ||
-            matched.uppercase().contains("USD")
-        ) return "USD"
-        if (Regex("\\bHKD\\b", RegexOption.IGNORE_CASE).containsMatchIn(window) ||
-            window.contains("HK$") || matched.contains("HK$")
-        ) return "HKD"
-        if (Regex("\\bTWD\\b", RegexOption.IGNORE_CASE).containsMatchIn(window) ||
-            window.contains("NT$") || matched.contains("NT$")
-        ) return "TWD"
-        if (Regex("\\bJPY\\b", RegexOption.IGNORE_CASE).containsMatchIn(window)) return "JPY"
-        if (window.contains('$') || matched.contains('$')) return "USD"
-        return "CNY"
+        if (max <= 0) return emptyList()
+        return rankAmounts(title, text).map { it.minor to it.currency }.distinct().take(max)
     }
 
     private fun guessMerchant(title: String, text: String): String? {
@@ -824,6 +787,8 @@ object NativeCaptureIngest {
             "USD" -> "$"
             "EUR" -> "€"
             "JPY" -> "¥"
+            "HKD" -> "HK$"
+            "TWD" -> "NT$"
             else -> "¥"
         }
         return if (decimals == 0) {

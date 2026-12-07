@@ -1,5 +1,6 @@
 package com.centli.centli
 
+import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -14,8 +15,7 @@ import android.widget.Toast
  * 控制中心快捷开关：一键开/关自动记账监听（对齐 NekoBox / v2rayNG 式 QS Tile）。
  *
  * - 未授予通知使用权时点开：跳转系统授权页，不假装打开开关。
- * - 磁贴亮灭与 NLS **真实连接**一致：prefs 开着但已断绑 → 灭；假开不可。
- * - 开关偏好仍写入 SharedPreferences + app_settings；点灭才关偏好。
+ * - 磁贴开关反映用户偏好，连接状态另用副标题说明；断线时也能关掉自动记账。
  */
 class CentliAutoCaptureTileService : TileService() {
 
@@ -35,9 +35,7 @@ class CentliAutoCaptureTileService : TileService() {
     override fun onClick() {
         super.onClick()
         val app = applicationContext
-        val live = CentliNotificationListener.isConnectedNow()
-        // 以真实连接为准：已连接 → 关掉；未连接 → 打开/硬重绑（含 prefs 仍开但已断的假开场景）。
-        if (live) {
+        if (CentliNotificationListener.isAutoCaptureEnabled(app)) {
             CentliNotificationListener.applyAutoCaptureEnabled(app, false)
             Toast.makeText(app, R.string.qs_tile_turned_off, Toast.LENGTH_SHORT).show()
         } else {
@@ -57,24 +55,13 @@ class CentliAutoCaptureTileService : TileService() {
                     R.string.qs_tile_need_open_app_once,
                     Toast.LENGTH_LONG,
                 ).show()
-                try {
-                    startActivityAndCollapse(
-                        Intent(app, MainActivity::class.java)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                    )
-                } catch (_: Exception) {
-                    startActivity(
-                        Intent(app, MainActivity::class.java)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                    )
-                }
+                openFromTile(Intent(app, MainActivity::class.java), requestCode = 1)
                 refreshTile()
                 return
             }
             CentliNotificationListener.applyAutoCaptureEnabled(
                 app,
                 enabled = true,
-                hardRebind = true,
             )
             val connected = CentliNotificationListener.isConnectedNow()
             Toast.makeText(
@@ -96,7 +83,7 @@ class CentliAutoCaptureTileService : TileService() {
         val snap = CentliNotificationListener.statusSnapshot(app)
         val enabled = snap["enabled"] as? Boolean ?: false
         val granted = snap["permission"] as? Boolean ?: false
-        val connected = snap["connected"] as? Boolean ?: false
+        val connected = snap["connected"] == true && enabled
         val recovering = snap["recovering"] as? Boolean ?: false
         tile.label = getString(R.string.qs_tile_auto_capture_label)
         tile.contentDescription = getString(R.string.qs_tile_auto_capture_label)
@@ -109,22 +96,33 @@ class CentliAutoCaptureTileService : TileService() {
                 else -> getString(R.string.qs_tile_subtitle_off)
             }
         }
-        // 仅 NLS 真实已连接才亮；prefs 开着但断绑 / 重连中 → 灭（假开不可）。
         tile.state = when {
-            !granted -> Tile.STATE_INACTIVE
-            connected -> Tile.STATE_ACTIVE
+            granted && enabled -> Tile.STATE_ACTIVE
             else -> Tile.STATE_INACTIVE
         }
         tile.updateTile()
     }
 
     private fun openNotificationAccessSettings() {
-        val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        openFromTile(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS), requestCode = 2)
+    }
+
+    private fun openFromTile(intent: Intent, requestCode: Int) {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val launch = Runnable {
             try {
-                @Suppress("DEPRECATION")
-                startActivityAndCollapse(intent)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    val pending = PendingIntent.getActivity(
+                        this,
+                        requestCode,
+                        intent,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                    )
+                    startActivityAndCollapse(pending)
+                } else {
+                    @Suppress("DEPRECATION")
+                    startActivityAndCollapse(intent)
+                }
             } catch (e: Exception) {
                 Log.w(TAG, "startActivityAndCollapse failed", e)
                 try {

@@ -1,32 +1,42 @@
 package com.centli.centli
 
-import android.content.ComponentName
+import android.app.NotificationManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Build
-import android.os.PowerManager
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.Settings
-import android.text.TextUtils
 import android.util.Log
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.util.concurrent.Executors
 
 class MainActivity : FlutterFragmentActivity() {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var pendingPostNotifResult: MethodChannel.Result? = null
+    private var activityChannel: MethodChannel? = null
+    private var updateChannel: MethodChannel? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        updateChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "com.centli.centli/app_update",
+        ).also { it.setMethodCallHandler(CentliAppUpdate(this)) }
         val channel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             CHANNEL_NAME,
         )
+        activityChannel = channel
         methodChannel = channel
+        dartBridgeReadyGlobal = false
+        dartCaptureReady = false
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "isPermissionGranted" -> {
@@ -58,7 +68,7 @@ class MainActivity : FlutterFragmentActivity() {
                 }
                 "forceListenerRebind" -> {
                     try {
-                        // Hard disable/enable — only for explicit「重新连接」.
+                        // Only the explicit「重新连接」may interrupt a live session.
                         CentliNotificationListener.forceRebind(this)
                         CentliResurrect.ensureAlive(this)
                         result.success(true)
@@ -78,7 +88,11 @@ class MainActivity : FlutterFragmentActivity() {
                     }
                 }
                 "setAutoCaptureEnabled" -> {
-                    val enabled = call.arguments as? Boolean ?: true
+                    val enabled = call.arguments as? Boolean
+                    if (enabled == null) {
+                        result.error("bad_args", "expected auto capture state", null)
+                        return@setMethodCallHandler
+                    }
                     CentliNotificationListener.applyAutoCaptureEnabled(this, enabled)
                     result.success(null)
                 }
@@ -188,10 +202,20 @@ class MainActivity : FlutterFragmentActivity() {
                     @Suppress("UNCHECKED_CAST")
                     val payload = (call.arguments as? Map<*, *>)?.entries
                         ?.associate { it.key.toString() to it.value } as? Map<String, Any?>
-                    if (payload == null) {
+                    if (payload == null || payload["nativeIngested"] == true || payload["nativeDropped"] == true) {
                         result.success(null)
                     } else {
-                        result.success(NativeCaptureIngest.ingestAndNotify(this, payload))
+                        val app = applicationContext
+                        captureWorker.execute {
+                            val id = try {
+                                NativeCaptureIngest.ingestAndNotify(app, payload)
+                            } catch (e: Exception) {
+                                Log.w("CentliMain", "fallback ingest failed", e)
+                                CentliNotificationListener.enqueue(app, payload)
+                                null
+                            }
+                            mainHandler.post { result.success(id) }
+                        }
                     }
                 }
                 "isResurrectScheduled" -> {
@@ -210,6 +234,7 @@ class MainActivity : FlutterFragmentActivity() {
                 }
                 "bridgeReady" -> {
                     dartBridgeReadyGlobal = true
+                    dartCaptureReady = call.arguments as? Boolean ?: true
                     flushQueuedCaptures()
                     flushQueuedTraceCaptures()
                     flushQueuedOverlayActions()
@@ -274,15 +299,14 @@ class MainActivity : FlutterFragmentActivity() {
         // 只走一条 recover 路径；ensureAlive 会再调 recoverBinding，合并后仍只排一次重试。
         if (isNotificationAccessGranted()) {
             if (CentliNotificationListener.isAutoCaptureEnabled(this)) {
-                CentliNotificationListener.recoverBinding(this)
-                CentliResurrect.schedule(this)
-                if (!CentliNotificationListener.isConnectedNow()) {
-                    CentliResurrect.scheduleRetry(this, delayMs = 8_000L)
-                }
+                CentliResurrect.ensureAlive(this)
             } else {
                 CentliNotificationListener.ensureRebind(this)
             }
         }
+        flushQueuedCaptures()
+        flushQueuedTraceCaptures()
+        emitListenerStatus(this)
     }
 
     override fun onPause() {
@@ -293,13 +317,8 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onStop() {
         super.onStop()
-        // 刚退出 / 划到后台后立刻来支付通知：提前排短补救，缩短断绑空窗。
-        if (isNotificationAccessGranted() &&
-            CentliNotificationListener.isAutoCaptureEnabled(this)
-        ) {
-            CentliResurrect.scheduleRetry(this, delayMs = 2_000L)
-            CentliNotificationListener.ensureRebind(this)
-        }
+        // A live system binding does not need a watchdog alarm just for leaving the UI.
+        CentliResurrect.ensureAlive(this)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -311,22 +330,34 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     override fun onDestroy() {
-        appInForeground = false
-        dartBridgeReadyGlobal = false
-        if (methodChannel != null) {
+        updateChannel?.setMethodCallHandler(null)
+        updateChannel = null
+        if (methodChannel === activityChannel) {
+            appInForeground = false
+            dartBridgeReadyGlobal = false
+            dartCaptureReady = false
             methodChannel = null
         }
+        pendingDartBatch?.takeIf { it.channel === activityChannel }?.let {
+            endDartBatch(it)
+            flushCaptureQueueNatively(applicationContext)
+        }
+        activityChannel = null
         super.onDestroy()
     }
 
     private fun isPostNotificationsGranted(): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
-        return checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
-            PackageManager.PERMISSION_GRANTED
+        if (!hasPostNotificationRuntimePermission()) return false
+        return getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() == true
     }
 
+    private fun hasPostNotificationRuntimePermission(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+
     private fun ensurePostNotificationsPermission() {
-        if (isPostNotificationsGranted()) return
+        if (hasPostNotificationRuntimePermission()) return
         requestPermissions(
             arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),
             REQ_POST_NOTIFICATIONS,
@@ -370,8 +401,21 @@ class MainActivity : FlutterFragmentActivity() {
             result.success(true)
             return
         }
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            result.success(true)
+        if (hasPostNotificationRuntimePermission()) {
+            // Older phones and OEMs can block app notifications in settings without a prompt.
+            try {
+                startActivity(
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, packageName),
+                )
+            } catch (_: RuntimeException) {
+                try {
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                } catch (_: RuntimeException) {
+                    // This OEM does not expose a compatible settings activity.
+                }
+            }
+            result.success(false)
             return
         }
         // Drop previous waiter if any (should be rare).
@@ -397,110 +441,13 @@ class MainActivity : FlutterFragmentActivity() {
         pending?.success(granted)
     }
 
-    private fun isNotificationAccessGranted(): Boolean {
-        val flat = Settings.Secure.getString(
-            contentResolver,
-            "enabled_notification_listeners",
-        ) ?: return false
-        if (TextUtils.isEmpty(flat)) return false
-        val cn = ComponentName(this, CentliNotificationListener::class.java)
-        val full = cn.flattenToString()
-        val shortName = ComponentName(cn.packageName, cn.shortClassName).flattenToString()
-        return flat.split(':').any {
-            it.equals(full, ignoreCase = true) ||
-                it.equals(shortName, ignoreCase = true) ||
-                it.contains(cn.className, ignoreCase = true)
-        }
-    }
+    private fun isNotificationAccessGranted(): Boolean =
+        CentliNotificationListener.isNotificationAccessGranted(this)
 
-    private fun flushQueuedCaptures() {
-        if (!dartBridgeReadyGlobal) return
-        val queued = CentliNotificationListener.peekQueue(this)
-        if (queued.isEmpty()) return
-        val ch = methodChannel ?: return
-        // 等 Dart 处理完再清队列；失败则保留未完成项（见 notification_capture_flush）。
-        try {
-            ch.invokeMethod(
-                "notification_capture_flush",
-                queued,
-                object : MethodChannel.Result {
-                    override fun success(result: Any?) {
-                        when (result) {
-                            is List<*> -> {
-                                val keep = result.mapNotNull { item ->
-                                    @Suppress("UNCHECKED_CAST")
-                                    (item as? Map<*, *>)?.entries
-                                        ?.associate { it.key.toString() to it.value }
-                                        as? Map<String, Any?>
-                                }
-                                CentliNotificationListener.replaceQueue(
-                                    this@MainActivity,
-                                    keep,
-                                )
-                                Log.i(
-                                    "CentliMain",
-                                    "flush ack: kept ${keep.size}/${queued.size}",
-                                )
-                            }
-                            else -> {
-                                CentliNotificationListener.clearQueue(this@MainActivity)
-                                Log.i(
-                                    "CentliMain",
-                                    "flush ack: cleared ${queued.size}",
-                                )
-                            }
-                        }
-                    }
-
-                    override fun error(
-                        errorCode: String,
-                        errorMessage: String?,
-                        errorDetails: Any?,
-                    ) {
-                        Log.w(
-                            "CentliMain",
-                            "flushQueuedCaptures error $errorCode: $errorMessage; keeping queue",
-                        )
-                    }
-
-                    override fun notImplemented() {
-                        // 旧 Dart：退回逐条 fire-and-forget，但不再提前清空。
-                        Log.w("CentliMain", "notification_capture_flush missing; legacy path")
-                        for (payload in queued) {
-                            try {
-                                ch.invokeMethod("notification_capture", payload)
-                            } catch (e: Exception) {
-                                Log.w("CentliMain", "legacy flush item failed", e)
-                            }
-                        }
-                        // 给 Dart 一点时间；不清空，靠下次 bridgeReady / 去重消化。
-                    }
-                },
-            )
-        } catch (e: Exception) {
-            Log.w("CentliMain", "flushQueuedCaptures failed; keeping queue", e)
-        }
-    }
+    private fun flushQueuedCaptures() = flushCaptureQueueToDart(applicationContext)
 
     private fun flushQueuedTraceCaptures() {
-        if (!dartBridgeReadyGlobal) return
-        val queued = CentliNotificationListener.peekTraceQueue(this)
-        if (queued.isEmpty()) return
-        val ch = methodChannel ?: return
-        val keep = ArrayList<Map<String, Any?>>()
-        for (payload in queued) {
-            try {
-                ch.invokeMethod("notification_capture", payload)
-            } catch (e: Exception) {
-                Log.w("CentliMain", "flush trace item failed", e)
-                keep.add(payload)
-            }
-        }
-        CentliNotificationListener.replaceTraceQueue(this, keep)
-        Log.i(
-            "CentliMain",
-            "flush trace-only: sent=${queued.size - keep.size} keep=${keep.size}",
-        )
+        flushTraceQueueToDart(applicationContext)
     }
 
     private fun flushQueuedOverlayActions() {
@@ -671,6 +618,24 @@ class MainActivity : FlutterFragmentActivity() {
         @Volatile
         private var dartBridgeReadyGlobal = false
 
+        @Volatile
+        private var dartCaptureReady = false
+
+        private val captureMainHandler = Handler(Looper.getMainLooper())
+        private val captureWorker = Executors.newSingleThreadExecutor { task ->
+            Thread(task, "centli-notification-ingest")
+        }
+
+        // The dispatcher runs on the main thread; never send a batch to both ingesters.
+        private class DartCaptureBatch(val channel: MethodChannel) {
+            var timeout: Runnable? = null
+        }
+        private var pendingDartBatch: DartCaptureBatch? = null
+        private var nativeFlushRunning = false
+        private var retryCaptureQueue: Runnable? = null
+        private var queueRetryIndex = 0
+        private val queueRetryDelays = longArrayOf(3_000L, 9_000L, 24_000L)
+
         /** True only while [MainActivity] is resumed (UI visible). */
         @Volatile
         private var appInForeground = false
@@ -690,7 +655,8 @@ class MainActivity : FlutterFragmentActivity() {
                 Log.d("CentliMain", "listener_status deferred (bridge not ready) phase=${payload["phase"]}")
                 return
             }
-            Handler(Looper.getMainLooper()).post {
+            captureMainHandler.post {
+                if (methodChannel !== ch || !dartBridgeReadyGlobal) return@post
                 try {
                     ch.invokeMethod("listener_status", payload)
                 } catch (e: Exception) {
@@ -748,76 +714,153 @@ class MainActivity : FlutterFragmentActivity() {
             }
         }
 
-        /**
-         * Called from [CentliNotificationListener].
-         *
-         * 对齐 LiteNote / AutoBookKeeping：**始终由 native 解析并写待确认**，
-         * 不依赖 Flutter 是否在前台。只要 MethodChannel 与 Dart bridge 已就绪，
-         * 就通知 Dart 记「最近处理」并做 AI 反写（二次入库会被 dedupe 挡掉）；
-         * 不再要求 [appInForeground]，避免悬浮窗已弹出但轨迹为空。
-         * 丢弃结果也会回传，方便「最近处理」展示排除/忽略。
-         */
+        /** Keep SQLite and notification recognition off the service/main callback thread. */
         @JvmStatic
-        fun emitNotificationCapture(context: android.content.Context, payload: Map<String, Any?>) {
-            ingestViaNative(context, payload)
-            val outcome = NativeCaptureIngest.takeLastOutcome()
-
-            val ch = methodChannel
-            if (ch != null && dartBridgeReadyGlobal) {
-                Handler(Looper.getMainLooper()).post {
-                    try {
-                        val enriched = HashMap(payload)
-                        when (outcome) {
-                            NativeCaptureIngest.OUTCOME_INSERTED -> {
-                                // Dart 侧主要用于轨迹 + AI 蒸馏；入库已由 native 完成。
-                                enriched["nativeIngested"] = true
-                                ch.invokeMethod("notification_capture", enriched)
-                            }
-                            NativeCaptureIngest.OUTCOME_SOFT_ALLOW,
-                            NativeCaptureIngest.OUTCOME_QUEUED,
-                            -> {
-                                // 仅加入监听、尚无硬规则：native 未落库，交给 Dart 精炼入库。
-                                enriched["nativeIngested"] = false
-                                ch.invokeMethod("notification_capture", enriched)
-                            }
-                            else -> {
-                                // dropped — 仍通知 Dart 写入「最近处理」轨迹。
-                                enriched["nativeDropped"] = true
-                                enriched["nativeIngested"] = false
-                                enriched["dropReason"] = outcome
-                                ch.invokeMethod("notification_capture", enriched)
-                            }
-                        }
-                    } catch (e: Exception) {
-                        Log.w("CentliMain", "notify dart after native ingest failed", e)
-                    }
+        fun emitNotificationCapture(context: Context, payload: Map<String, Any?>) {
+            val app = context.applicationContext
+            captureWorker.execute {
+                if (!CentliNotificationListener.isAutoCaptureEnabled(app)) return@execute
+                val outcome = try {
+                    NativeCaptureIngest.ingestAndNotify(app, payload)
+                    NativeCaptureIngest.takeLastOutcome()
+                } catch (e: Exception) {
+                    Log.w("CentliMain", "native ingest failed; queued", e)
+                    CentliNotificationListener.enqueue(app, payload)
+                    NativeCaptureIngest.OUTCOME_QUEUED
                 }
-            } else {
-                // Bridge not ready (Honor / process killed): keep for Dart 「最近处理」.
-                // Do NOT use capture queue — native flush would re-ingest without tracing.
-                val enriched = HashMap(payload)
                 when (outcome) {
-                    NativeCaptureIngest.OUTCOME_INSERTED -> {
-                        enriched["nativeIngested"] = true
-                        CentliNotificationListener.enqueueTrace(context, enriched)
+                    NativeCaptureIngest.OUTCOME_SOFT_ALLOW ->
+                        captureMainHandler.post { flushCaptureQueueToDart(app) }
+                    NativeCaptureIngest.OUTCOME_QUEUED -> captureMainHandler.post {
+                        flushCaptureQueueToDart(app)
+                        if (!dartCaptureReady || !appInForeground) scheduleCaptureQueueRetry(app)
                     }
-                    NativeCaptureIngest.OUTCOME_SOFT_ALLOW,
-                    NativeCaptureIngest.OUTCOME_QUEUED,
-                    -> {
-                        // Already on capture queue for Dart refine / soft allow.
-                    }
-                    else -> {
-                        enriched["nativeDropped"] = true
-                        enriched["nativeIngested"] = false
-                        enriched["dropReason"] = outcome
-                        CentliNotificationListener.enqueueTrace(context, enriched)
+                    else -> deliverTrace(app, payload, outcome)
+                }
+            }
+        }
+
+        private fun deliverTrace(context: Context, payload: Map<String, Any?>, outcome: String) {
+            val enriched = HashMap(payload)
+            enriched["nativeIngested"] = outcome == NativeCaptureIngest.OUTCOME_INSERTED
+            if (outcome != NativeCaptureIngest.OUTCOME_INSERTED) {
+                enriched["nativeDropped"] = true
+                enriched["dropReason"] = outcome
+            }
+            captureMainHandler.post {
+                val ch = methodChannel
+                if (ch != null && dartCaptureReady && appInForeground) {
+                    try {
+                        ch.invokeMethod("notification_capture", enriched)
+                        return@post
+                    } catch (e: RuntimeException) {
+                        Log.w("CentliMain", "trace delivery failed; queued", e)
                     }
                 }
-                Log.d(
-                    "CentliMain",
-                    "queued trace-only outcome=$outcome (fg=$appInForeground bridge=$dartBridgeReadyGlobal)",
-                )
+                CentliNotificationListener.enqueueTrace(context, enriched)
             }
+        }
+
+        private fun flushTraceQueueToDart(app: Context) {
+            if (!dartCaptureReady || !appInForeground) return
+            val ch = methodChannel ?: return
+            val queued = CentliNotificationListener.peekTraceQueue(app)
+            if (queued.isEmpty()) return
+            val keep = ArrayList<Map<String, Any?>>()
+            for (payload in queued) {
+                try {
+                    ch.invokeMethod("notification_capture", payload)
+                } catch (e: RuntimeException) {
+                    Log.w("CentliMain", "flush trace item failed", e)
+                    keep.add(payload)
+                }
+            }
+            CentliNotificationListener.replaceTraceQueue(app, keep)
+        }
+
+        private fun flushCaptureQueueToDart(app: Context, attempted: Set<String> = emptySet()) {
+            val ch = methodChannel ?: return
+            if (!dartCaptureReady || !appInForeground || pendingDartBatch != null || nativeFlushRunning ||
+                !CentliNotificationListener.isAutoCaptureEnabled(app) ||
+                !CentliNotificationListener.isNotificationAccessGranted(app)
+            ) return
+            val queueId = NotificationCapturePolicy.QUEUE_ID
+            val queued = CentliNotificationListener.peekQueue(app)
+            if (queued.isEmpty()) {
+                resetCaptureQueueRetry()
+                return
+            }
+            val batch = queued
+                .filter { (it[queueId] as? String) !in attempted }
+                .take(6)
+            if (batch.isEmpty()) return
+            val ids = batch.mapNotNull { it[queueId] as? String }.toSet()
+            val token = DartCaptureBatch(ch)
+            pendingDartBatch = token
+            // Dart bounds each item at 20s, but a detached/stalled engine may never
+            // reply at all. Give that batch its whole budget before releasing it.
+            val timeout = Runnable {
+                if (endDartBatch(token)) {
+                    Log.w("CentliMain", "capture acknowledgement timed out; keeping queue")
+                    scheduleCaptureQueueRetry(app)
+                }
+            }
+            token.timeout = timeout
+            captureMainHandler.postDelayed(timeout, 5_000L + batch.size * 21_000L)
+            try {
+                ch.invokeMethod("notification_capture_flush", batch, object : MethodChannel.Result {
+                    override fun success(result: Any?) {
+                        if (!endDartBatch(token)) return
+                        val acknowledged = NotificationCapturePolicy.acknowledgedIds(ids, result)
+                        if (acknowledged == null) {
+                            Log.w("CentliMain", "invalid capture acknowledgement; keeping queue")
+                            scheduleCaptureQueueRetry(app)
+                            return
+                        }
+                        CentliNotificationListener.acknowledgeQueue(app, acknowledged)
+                        if (acknowledged.size < ids.size) scheduleCaptureQueueRetry(app)
+                        // Drain new arrivals too, but do not spin on failed items.
+                        flushCaptureQueueToDart(app, attempted + ids)
+                    }
+
+                    override fun error(errorCode: String, errorMessage: String?, errorDetails: Any?) {
+                        if (!endDartBatch(token)) return
+                        Log.w("CentliMain", "capture acknowledgement failed ($errorCode); keeping queue")
+                        scheduleCaptureQueueRetry(app)
+                    }
+
+                    override fun notImplemented() {
+                        if (!endDartBatch(token)) return
+                        Log.w("CentliMain", "capture acknowledgement unavailable; keeping queue")
+                    }
+                })
+            } catch (e: RuntimeException) {
+                if (endDartBatch(token)) scheduleCaptureQueueRetry(app)
+                Log.w("CentliMain", "capture flush failed; keeping queue", e)
+            }
+        }
+
+        private fun endDartBatch(token: DartCaptureBatch): Boolean {
+            if (pendingDartBatch !== token) return false
+            token.timeout?.let(captureMainHandler::removeCallbacks)
+            pendingDartBatch = null
+            return true
+        }
+
+        private fun scheduleCaptureQueueRetry(app: Context) {
+            if (retryCaptureQueue != null || queueRetryIndex >= queueRetryDelays.size) return
+            val retry = Runnable {
+                retryCaptureQueue = null
+                flushCaptureQueueNatively(app)
+            }
+            retryCaptureQueue = retry
+            captureMainHandler.postDelayed(retry, queueRetryDelays[queueRetryIndex++])
+        }
+
+        private fun resetCaptureQueueRetry() {
+            retryCaptureQueue?.let(captureMainHandler::removeCallbacks)
+            retryCaptureQueue = null
+            queueRetryIndex = 0
         }
 
         @JvmStatic
@@ -841,51 +884,59 @@ class MainActivity : FlutterFragmentActivity() {
             }
         }
 
-        @JvmStatic
-        fun ingestViaNative(context: android.content.Context, payload: Map<String, Any?>) {
-            try {
-                NativeCaptureIngest.ingestAndNotify(context, payload)
-            } catch (e: Exception) {
-                Log.e("CentliMain", "native ingest failed", e)
-                CentliNotificationListener.enqueue(context, payload)
-            }
-        }
-
         /**
          * Drain SharedPreferences queue through native ingest (no Flutter needed).
          * softAllow / 需重试项留在队列给 Dart；已入库或确定丢弃的从队列移除。
          */
         @JvmStatic
-        fun flushCaptureQueueNatively(context: android.content.Context) {
-            val remaining = CentliNotificationListener.peekQueue(context)
-            if (remaining.isEmpty()) return
-            val total = remaining.size
-            var done = 0
-            val keep = ArrayList<Map<String, Any?>>()
-            for (head in remaining) {
+        fun flushCaptureQueueNatively(context: Context) {
+            val app = context.applicationContext
+            if (nativeFlushRunning || pendingDartBatch != null ||
+                !CentliNotificationListener.isAutoCaptureEnabled(app) ||
+                !CentliNotificationListener.isNotificationAccessGranted(app)
+            ) return
+            if (dartCaptureReady && appInForeground) {
+                flushCaptureQueueToDart(app)
+                return
+            }
+            val batch = CentliNotificationListener.peekQueue(app)
+            if (batch.isEmpty()) {
+                resetCaptureQueueRetry()
+                return
+            }
+            nativeFlushRunning = true
+            captureWorker.execute {
+                var retry = false
                 try {
-                    val tagged = HashMap(head)
-                    tagged["__centliFlush"] = true
-                    val id = NativeCaptureIngest.ingestAndNotify(context, tagged)
-                    val outcome = NativeCaptureIngest.takeLastOutcome()
-                    when {
-                        id != null || outcome == NativeCaptureIngest.OUTCOME_INSERTED -> done++
-                        outcome == NativeCaptureIngest.OUTCOME_SOFT_ALLOW ||
-                            outcome == NativeCaptureIngest.OUTCOME_QUEUED -> keep.add(head)
-                        else -> {
-                            // dropped（非支付 / 去重 / 关开关）— 不再占队列
+                    val acknowledged = HashSet<String>()
+                    for (head in batch) {
+                        if (!CentliNotificationListener.isAutoCaptureEnabled(app)) break
+                        try {
+                            val tagged = HashMap(head)
+                            tagged["__centliFlush"] = true
+                            NativeCaptureIngest.ingestAndNotify(app, tagged)
+                            val outcome = NativeCaptureIngest.takeLastOutcome()
+                            if (outcome == NativeCaptureIngest.OUTCOME_QUEUED) retry = true
+                            if (outcome != NativeCaptureIngest.OUTCOME_SOFT_ALLOW &&
+                                outcome != NativeCaptureIngest.OUTCOME_QUEUED
+                            ) {
+                                (head[NotificationCapturePolicy.QUEUE_ID] as? String)?.let(acknowledged::add)
+                                deliverTrace(app, head, outcome)
+                            }
+                        } catch (e: Exception) {
+                            retry = true
+                            Log.w("CentliMain", "native flush item failed; keeping queue entry", e)
                         }
                     }
-                } catch (e: Exception) {
-                    Log.e("CentliMain", "flush item failed; keep in queue", e)
-                    keep.add(head)
+                    CentliNotificationListener.acknowledgeQueue(app, acknowledged)
+                } finally {
+                    captureMainHandler.post {
+                        nativeFlushRunning = false
+                        if (retry) scheduleCaptureQueueRetry(app)
+                        flushCaptureQueueToDart(app)
+                    }
                 }
             }
-            CentliNotificationListener.replaceQueue(context, keep)
-            Log.i(
-                "CentliMain",
-                "native flush: inserted=$done keep=${keep.size} total=$total",
-            )
         }
     }
 }

@@ -163,7 +163,9 @@ class PendingActionReceiver : BroadcastReceiver() {
                     stmt.executeUpdateDelete()
                 }
                 // 与 Dart ignorePendingCapture 对齐：释放 dedupe 唯一键，避免后续支付撞库。
-                if (updated > 0 && !oldDedupe.isNullOrBlank() && !oldDedupe.startsWith("done|")) {
+                if (updated > 0 && !oldDedupe.isNullOrBlank() && !oldDedupe.startsWith("done|") &&
+                    !NotificationCapturePolicy.isSystemEventKey(oldDedupe)
+                ) {
                     val retired = if (oldDedupe.length <= 120) {
                         "done|$pendingId|$oldDedupe"
                     } else {

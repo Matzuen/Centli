@@ -247,8 +247,14 @@ abstract final class NotificationCaptureStub {
   static Future<void> bind({
     required Future<void> Function(Map<String, dynamic> raw) onCapture,
   }) async {
+    final captureJoinedBoundChannel = _bound && _onCapture == null;
     _onCapture = onCapture;
     await _ensureChannelHandler();
+    if (captureJoinedBoundChannel && supported) {
+      // Share intake may have bound the channel before the DB was ready.
+      // Signal again now that a queued capture has a consumer.
+      await _notifyNativeBridgeReady();
+    }
   }
 
   /// Register handler for native share / deep-link (`pending_intake`).
@@ -265,9 +271,12 @@ abstract final class NotificationCaptureStub {
     if (_bound) return;
     _bound = true;
     _channel.setMethodCallHandler(_onMethodCall);
-    // Ask native to flush queues only after Dart handler is bound (#10).
+    await _notifyNativeBridgeReady();
+  }
+
+  static Future<void> _notifyNativeBridgeReady() async {
     try {
-      await _channel.invokeMethod<void>('bridgeReady');
+      await _channel.invokeMethod<void>('bridgeReady', _onCapture != null);
     } on MissingPluginException {
       // iOS / older builds may not implement yet.
     } on PlatformException {
@@ -285,8 +294,10 @@ abstract final class NotificationCaptureStub {
           // Do not await AI/network here — blocking the MethodChannel makes
           // subsequent captures stall and feels like「开了 AI 就没反应」.
           unawaited(
-            handler(raw).catchError((Object e, StackTrace st) {
-              debugPrint('notification_capture handler failed: $e\n$st');
+            handler(raw).catchError((Object e) {
+              debugPrint(
+                'notification_capture handler failed: ${e.runtimeType}',
+              );
               // 处理失败时把 payload 交回 native：它会自己写库并推送待确认，
               // 否则这条通知会在「已交给 Dart」之后静默丢失。
               return _fallbackToNativeIngest(raw);
@@ -311,15 +322,14 @@ abstract final class NotificationCaptureStub {
         }
         try {
           await handler(raw).timeout(const Duration(seconds: 20));
-        } catch (e, st) {
-          debugPrint('notification_capture_flush item failed: $e\n$st');
-          try {
-            await _fallbackToNativeIngest(raw)
-                .timeout(const Duration(seconds: 8));
-          } catch (e2, st2) {
-            debugPrint('flush fallback failed: $e2\n$st2');
-            keep.add(raw);
-          }
+        } catch (e) {
+          debugPrint(
+            'notification_capture_flush item failed: ${e.runtimeType}',
+          );
+          // A failed flush item is still in the durable native queue. Return
+          // its original queue ID rather than recursively enqueueing it via
+          // nativeIngestCapture or acknowledging a failure as success.
+          keep.add(raw);
         }
       }
       return keep;

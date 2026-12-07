@@ -21,10 +21,8 @@ import 'watched_package_resolve.dart';
 /// User rules live in a separate documents file and are merged at load:
 /// `user ∪ (official − disabled)`.
 ///
-/// Native kill-path ([CentliNotificationListener] / [NativeCaptureIngest]) still
-/// uses hardcoded WeChat/Alipay filters; full user-rule bodies are **not**
-/// synced to native. Extra package names are written to SharedPreferences
-/// (`watched_packages`) so the listener can widen its package filter.
+/// The native listener receives the merged rules and watched package names so
+/// custom filters also apply when the Flutter process is not running.
 abstract final class NotiTemplateStore {
   static List<NotiTemplate>? _merged;
   static List<NotiTemplate> _official = const [];
@@ -278,6 +276,7 @@ abstract final class NotiTemplateStore {
       defaultAccountHint:
           user.defaultAccountHint ?? official.defaultAccountHint,
       direction: NotiTemplate.normalizeDirection(user.direction),
+      matchOn: user.matchOn,
     );
   }
 
@@ -932,12 +931,15 @@ abstract final class NotiTemplateStore {
         rules.add({
           'pkg': pkg,
           'direction': NotiTemplate.normalizeDirection(t.direction),
+          'titleRegex': t.titleRegex,
           'must': t.mustContainRegex,
           'exclude': drop ? null : t.excludeTextRegex,
           'amount': t.amountRegex,
           'merchant': t.merchantRegex,
           'merchantFromTitle': t.merchantFromTitle,
           'matchOn': t.matchOn,
+          'defaultCurrency': t.defaultCurrency,
+          'accountHint': t.defaultAccountHint,
           'id': t.id,
           if (drop) 'drop': true,
         });

@@ -12,17 +12,23 @@ import android.util.Log
  */
 class CentliBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
-        if (!CentliNotificationListener.isAutoCaptureEnabled(context)) return
-        val pending = goAsync()
+        if (intent?.action !in setOf(
+                Intent.ACTION_BOOT_COMPLETED,
+                Intent.ACTION_MY_PACKAGE_REPLACED,
+                "android.intent.action.QUICKBOOT_POWERON",
+                "com.htc.intent.action.QUICKBOOT_POWERON",
+                ACTION_WATCHDOG,
+            )
+        ) return
+        if (!CentliNotificationListener.isAutoCaptureEnabled(context) ||
+            !CentliNotificationListener.isNotificationAccessGranted(context)
+        ) return
         try {
-            // 看门狗 / 开机：优先 recover（软绑失败则硬重绑），避免 prefs 开着却听不到。
             CentliNotificationListener.recoverBinding(context)
             MainActivity.flushCaptureQueueNatively(context)
             CentliResurrect.schedule(context)
         } catch (e: Exception) {
             Log.w(TAG, "boot revive failed", e)
-        } finally {
-            pending.finish()
         }
     }
 
